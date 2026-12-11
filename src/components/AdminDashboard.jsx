@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   ArrowLeft,
   LogOut,
@@ -31,7 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import {
-  MONTHLY_SALES_DATA,
+  AVAILABLE_YEARS,
+  YEARLY_SALES_BY_YEAR,
   CUSTOMER_PROFILES,
 } from '../data/adminData';
 import {
@@ -53,6 +55,9 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [txPage, setTxPage] = useState(1);
+  const [selectedYear, setSelectedYear] = useState(2024);
+  const [selectedTransaction, setSelectedTransaction] = useState(null);
   const notifRef = useRef(null);
   
   // Data States
@@ -100,13 +105,14 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
         setCustomers(
           customersRes.value.data.map((c) => ({
             id: c.id,
-            schoolName: c.institution_name || c.name,
-            pic: c.name,
+            schoolName: c.name || 'Pelanggan',
+            pic: c.name || 'Pelanggan',
+            origin: c.city || c.province || c.address || 'Yogyakarta',
             phone: c.phone_wa || '-',
             address: c.address || '-',
-            jenjang: 'Instansi / Sekolah',
-            ordersCount: Number(c.orders_count || 0),
+            totalOrders: Number(c.orders_count || 0),
             totalSpent: Number(c.total_spent || 0),
+            status: 'Pelanggan Aktif',
           }))
         );
       }
@@ -130,8 +136,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
 
   // Filters & Search
   const [customerSearch, setCustomerSearch] = useState('');
-  const [customerJenjang, setCustomerJenjang] = useState('semua');
-  const [orderStatusFilter, setOrderStatusFilter] = useState('semua');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('Semua');
   const [orderSearch, setOrderSearch] = useState('');
   const [reportPeriod, setReportPeriod] = useState('tahun');
 
@@ -188,8 +193,9 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
       return;
     }
 
-    const orderId = `ORD-2024-${String(orders.length + 1).padStart(3, '0')}`;
-    const spkNum = `SPK/MP/2024/${String(orders.length + 80).padStart(3, '0')}`;
+    const randomNum = Math.floor(1000 + Math.random() * 9000);
+    const orderId = `MP${randomNum}`;
+    const spkNum = `SPK/${orderId}`;
     const created = {
       ...newOrder,
       id: orderId,
@@ -202,11 +208,11 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
     
     // Also record transaction automatically
     const newTrans = {
-      id: `INV-2024-08${String(transactions.length + 1).padStart(2, '0')}`,
+      id: `INV-${orderId}`,
       date: new Date().toISOString().split('T')[0],
       schoolName: newOrder.customerName,
       description: newOrder.specifications || 'Pengadaan Unit Drumband & Busana',
-      method: 'Transfer BOS / Rekening Sekolah',
+      method: 'Transfer Bank / QRIS',
       subtotal: Number(newOrder.finalPrice),
       tax: 0,
       total: Number(newOrder.finalPrice),
@@ -287,7 +293,12 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   };
 
   const filteredOrders = orders.filter((o) => {
-    const matchStatus = orderStatusFilter === 'semua' || o.status === orderStatusFilter;
+    const matchStatus =
+      orderStatusFilter === 'Semua' ||
+      orderStatusFilter === 'semua' ||
+      (orderStatusFilter === 'Menunggu'
+        ? o.status.toLowerCase().includes('menunggu')
+        : o.status === orderStatusFilter);
     const matchSearch =
       o.customerName.toLowerCase().includes(orderSearch.toLowerCase()) ||
       o.spkNumber.toLowerCase().includes(orderSearch.toLowerCase()) ||
@@ -296,19 +307,104 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   });
 
   const filteredCustomers = customers.filter((c) => {
-    const matchJenjang = customerJenjang === 'semua' || c.jenjang === customerJenjang;
     const matchSearch =
       c.schoolName.toLowerCase().includes(customerSearch.toLowerCase()) ||
       c.pic.toLowerCase().includes(customerSearch.toLowerCase()) ||
       c.address.toLowerCase().includes(customerSearch.toLowerCase());
-    return matchJenjang && matchSearch;
+    return matchSearch;
   });
 
+  const TX_PER_PAGE = 10;
+  const totalTxPages = Math.max(1, Math.ceil(transactions.length / TX_PER_PAGE));
+  const safeTxPage = Math.min(txPage, totalTxPages);
+  const pageStartIdx = (safeTxPage - 1) * TX_PER_PAGE;
+  const pageEndIdx = safeTxPage * TX_PER_PAGE;
+
+  // Data Ringkasan Bisnis per Tahun (2015 - 2026) + sinkronisasi potongan data live
+  const baseYearInfo = YEARLY_SALES_BY_YEAR[selectedYear] || YEARLY_SALES_BY_YEAR[2024];
+  const liveYearTransactions = transactions.filter((trx) => String(trx.date || '').startsWith(String(selectedYear)));
+  const liveYearOrders = orders.filter((ord) => String(ord.eventDate || ord.date || '').includes(String(selectedYear)));
+
+  const yearMonths = baseYearInfo.months.map((m, mIdx) => {
+    const monthNum = String(mIdx + 1).padStart(2, '0');
+    const prefix = `${selectedYear}-${monthNum}`;
+    const extraTxOmzet = liveYearTransactions
+      .filter((t) => String(t.date || '').startsWith(prefix) && !String(t.id || '').startsWith('INV-2024-'))
+      .reduce((sum, t) => sum + Number(t.total || 0), 0);
+    const extraOrdersCount = liveYearOrders.filter(
+      (o) => String(o.eventDate || '').startsWith(prefix) && !String(o.id || '').startsWith('ORD-2024-')
+    ).length;
+
+    return {
+      ...m,
+      omzet: m.omzet + extraTxOmzet,
+      orders: m.orders + extraOrdersCount,
+    };
+  });
+
+  const yearTotalOmzet = yearMonths.reduce((sum, m) => sum + m.omzet, 0);
+  const yearTotalOrders = yearMonths.reduce((sum, m) => sum + m.orders, 0);
+  const yearAvgOmzet = Math.round(yearTotalOmzet / 12);
+  const maxYearOmzet = Math.max(1, ...yearMonths.map((m) => m.omzet));
+  const peakMonthObj = yearMonths.reduce(
+    (best, cur) => (cur.omzet > best.omzet ? cur : best),
+    yearMonths[0]
+  );
+  const yearCustomerCount =
+    selectedYear >= 2024 ? Math.max(baseYearInfo.customersCount, customers.length) : baseYearInfo.customersCount;
+  const yearTopCustomers =
+    selectedYear >= 2024
+      ? customers.slice(0, 3).map((c) => c.pic || c.schoolName || 'Pelanggan')
+      : baseYearInfo.topCustomers;
+  const selectedYearIdx = AVAILABLE_YEARS.indexOf(selectedYear);
+
+  const handleExportExcel = () => {
+    const txRows = transactions.map((trx, index) => ({
+      No: index + 1,
+      'No. Invoice': trx.id,
+      Tanggal: trx.date,
+      'Nama Pemesan': trx.schoolName,
+      'Deskripsi Pesanan': trx.description,
+      'Metode Pembayaran': trx.method,
+      'Nominal Final (Rp)': Number(trx.total || 0),
+      Status: trx.status,
+    }));
+
+    const summaryRows = [
+      { Keterangan: 'Total Omzet Transaksi', 'Nilai (Rp)': totalOmzetTahunan },
+      { Keterangan: 'Estimasi Biaya Bahan & Servis (32%)', 'Nilai (Rp)': Math.round(totalOmzetTahunan * 0.32) },
+      { Keterangan: 'Omzet Bersih Usaha / Net Profit (68%)', 'Nilai (Rp)': Math.round(totalOmzetTahunan * 0.68) },
+      { Keterangan: 'Jumlah Transaksi Tercatat', 'Nilai (Rp)': transactions.length },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    const txSheet = XLSX.utils.json_to_sheet(txRows);
+    txSheet['!cols'] = [
+      { wch: 5 },
+      { wch: 18 },
+      { wch: 13 },
+      { wch: 28 },
+      { wch: 42 },
+      { wch: 24 },
+      { wch: 18 },
+      { wch: 14 },
+    ];
+
+    const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
+    summarySheet['!cols'] = [{ wch: 38 }, { wch: 20 }];
+
+    XLSX.utils.book_append_sheet(workbook, txSheet, 'Rincian Transaksi');
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Ringkasan Omzet');
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(workbook, `Rekapitulasi_Penjualan_Marching_Pose_${dateTag}.xlsx`);
+  };
+
   return (
-    <div className="min-h-screen bg-[#f6f8fb] font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900">
+    <div className="min-h-screen bg-[#f6f8fb] print:bg-white font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900">
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-navy-700 bg-navy-900 py-5 text-white transition-all duration-300 lg:flex ${
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-navy-700 bg-navy-900 py-5 text-white transition-all duration-300 lg:flex print:hidden ${
           isSidebarOpen ? 'w-64 px-4' : 'w-20 px-3'
         }`}
       >
@@ -511,9 +607,9 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
       )}
 
       {/* Main Content Wrapper shifted by Sidebar width */}
-      <div className={`flex min-h-screen flex-col transition-all duration-300 ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-20'}`}>
+      <div className={`flex min-h-screen flex-col transition-all duration-300 print:pl-0 ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-20'}`}>
         {/* 1. TOP NAVBAR */}
-        <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md sm:px-7">
+        <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md sm:px-7 print:hidden">
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -638,41 +734,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
           </div>
         </header>
 
-        {/* 2. HEADER BANNER UTAMA */}
-        <div className="w-full px-4 sm:px-7 pt-6 pb-2">
-          <div className="w-full bg-[#071527] text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6 border-b-4 border-[#996515]">
-            <div className="space-y-2 z-10 max-w-3xl">
-              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold text-amber-300 bg-amber-500/20 border border-amber-400/30">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>SISI PEMILIK (DASHBOARD ADMIN)</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                Dashboard Admin - Ibu Nur Herwiyanti
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Pusat kendali performa bisnis, data pemesan instansi/sekolah, pencatatan pesanan &amp; spesifikasi bahan, serta rekapitulasi omzet otomatis tanpa nota manual.
-              </p>
-            </div>
-
-            {/* Floating Metric Card (Pesanan Aktif) */}
-            <div className="bg-navy-800 border border-navy-700 rounded-2xl p-4 sm:p-5 flex items-center gap-4 min-w-[240px] z-10">
-              <div className="w-12 h-12 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold shadow-md">
-                <Package className="w-6 h-6 text-slate-950" />
-              </div>
-              <div>
-                <div className="text-xl sm:text-2xl font-black text-white leading-tight">
-                  {totalPesananAktif} Pesanan Aktif
-                </div>
-                <div className="text-xs text-amber-300/90 font-medium mt-0.5">
-                  Sedang diproduksi &amp; disiapkan
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. KONTEN MODUL TAB */}
-        <main className="flex-1 w-full px-4 sm:px-7 py-6 space-y-6">
+        {/* 2. KONTEN MODUL TAB */}
+        <main className="flex-1 w-full px-4 sm:px-7 py-6 space-y-6 print:p-0">
 
         {/* ========================================================
             TAB 1: RINGKASAN PERFORMA BISNIS (MAIN DASHBOARD)
@@ -680,84 +743,137 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
         {activeTab === 'ringkasan' && (
           <div className="space-y-6 animate-fadeIn">
             
-            {/* 4 KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
+            {/* 3 Shortcut Cards matching Sidebar Menu: Profil Pelanggan, Manajemen Pesanan, Rekap Penjualan */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <button
+                type="button"
+                onClick={() => setActiveTab('pelanggan')}
+                className="w-full text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5 group"
+              >
                 <div>
-                  <span className="text-xs text-slate-500 font-semibold block">Total Omzet Usaha 2024</span>
+                  <span className="text-xs text-slate-500 font-semibold block">Profil Pelanggan</span>
+                  <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
+                    {customers.length} Pelanggan
+                  </span>
+                  <span className="text-[11px] text-emerald-700 font-bold flex items-center gap-1 mt-1">
+                    <span>Lihat data pemesan &amp; pelanggan</span>
+                    <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Users className="w-6 h-6 text-emerald-600" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('pesanan')}
+                className="w-full text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-blue-400 hover:shadow-md hover:-translate-y-0.5 group"
+              >
+                <div>
+                  <span className="text-xs text-slate-500 font-semibold block">Manajemen Pesanan</span>
+                  <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
+                    {totalPesananAktif} Pesanan Aktif
+                  </span>
+                  <span className="text-[11px] text-blue-700 font-bold flex items-center gap-1 mt-1">
+                    <span>Kelola SPK &amp; status produksi</span>
+                    <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <Package className="w-6 h-6 text-blue-600" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('rekapitulasi')}
+                className="w-full text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5 group"
+              >
+                <div>
+                  <span className="text-xs text-slate-500 font-semibold block">Rekap Penjualan</span>
                   <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
                     {formatRupiah(totalOmzetTahunan)}
                   </span>
-                  <span className="text-[11px] text-emerald-600 font-bold flex items-center gap-1 mt-1">
-                    <TrendingUp className="w-3 h-3" /> +18.4% vs tahun lalu
+                  <span className="text-[11px] text-[#996515] font-bold flex items-center gap-1 mt-1">
+                    <span>{transactions.length} transaksi &amp; laporan omzet</span>
+                    <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </div>
-                <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                   <DollarSign className="w-6 h-6 text-amber-600" />
                 </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-slate-500 font-semibold block">Pesanan Aktif Diproduksi</span>
-                  <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
-                    {totalPesananAktif} Kontingen
-                  </span>
-                  <span className="text-[11px] text-blue-600 font-bold flex items-center gap-1 mt-1">
-                    <Clock className="w-3 h-3" /> Siap event 17 Agustus
-                  </span>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <Package className="w-6 h-6 text-blue-600" />
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-slate-500 font-semibold block">Total Pelanggan Terdaftar</span>
-                  <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
-                    {customers.length} Sekolah
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-medium mt-1 block">
-                    DIY &amp; Jawa Tengah
-                  </span>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <Users className="w-6 h-6 text-emerald-600" />
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-slate-500 font-semibold block">Unit Alat &amp; Kostum Tersewa</span>
-                  <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
-                    148 Unit
-                  </span>
-                  <span className="text-[11px] text-purple-600 font-bold mt-1 block">
-                    100% Lolos Uji QC
-                  </span>
-                </div>
-                <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                  <Scissors className="w-6 h-6 text-purple-600" />
-                </div>
-              </div>
+              </button>
             </div>
 
-            {/* Full-Width Visualisasi Grafik Penjualan Bulanan */}
+            {/* Full-Width Visualisasi Grafik Penjualan Bulanan Per Tahun (2015 - 2026) */}
             <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="text-base font-extrabold text-slate-900">
-                    Visualisasi Grafik Penjualan Bulanan (2024)
+                    Visualisasi Grafik Penjualan Bulanan ({selectedYear})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Tren perolehan omzet persewaan instrumen &amp; produksi kostum karnaval
+                    Ringkasan hasil per bulan (Jan&ndash;Des) dari potongan data Profil Pelanggan, Total Pesanan &amp; Rekap Penjualan (2015&ndash;2026).
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-lg">
-                    Puncak: Agustus (HUT RI)
-                  </span>
+
+                {/* Year Dropdown Selector (2015 - 2026) */}
+                <div className="flex items-center">
+                  <select
+                    aria-label="Pilih Tahun Grafik"
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value))}
+                    className="rounded-xl border border-navy-700 bg-navy-900 px-4 py-2 text-xs font-extrabold text-white outline-none cursor-pointer shadow-2xs"
+                  >
+                    {AVAILABLE_YEARS.map((yr) => (
+                      <option key={yr} value={yr}>
+                        Tahun {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 3 Potongan Data Tahun Terpilih: Profil Pelanggan, Total Pesanan, Rekap Penjualan */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      Potongan Profil Pelanggan ({selectedYear})
+                    </span>
+                    <Users className="h-3.5 w-3.5 text-emerald-700" />
+                  </div>
+                  <p className="mt-1 text-base font-black text-emerald-950">{yearCustomerCount} Pelanggan</p>
+                  <p className="mt-0.5 truncate text-[11px] text-emerald-800">
+                    Aktif: {yearTopCustomers.join(', ')}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-blue-200/80 bg-blue-50/60 p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800">
+                      Potongan Total Pesanan ({selectedYear})
+                    </span>
+                    <Package className="h-3.5 w-3.5 text-blue-700" />
+                  </div>
+                  <p className="mt-1 text-base font-black text-blue-950">{yearTotalOrders} Pesanan Masuk</p>
+                  <p className="mt-0.5 text-[11px] text-blue-800">
+                    Puncak order: {peakMonthObj.month} ({peakMonthObj.orders} pesanan)
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">
+                      Potongan Rekap Penjualan ({selectedYear})
+                    </span>
+                    <DollarSign className="h-3.5 w-3.5 text-[#996515]" />
+                  </div>
+                  <p className="mt-1 text-base font-black text-amber-950">{formatRupiah(yearTotalOmzet)}</p>
+                  <p className="mt-0.5 text-[11px] text-amber-800">
+                    Rata-rata: {formatRupiah(yearAvgOmzet)} / bulan
+                  </p>
                 </div>
               </div>
 
@@ -772,16 +888,16 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                 </div>
 
                 <div className="relative h-64 grid grid-cols-12 items-end gap-1.5 sm:gap-3 px-1 sm:px-2">
-                  {MONTHLY_SALES_DATA.map((item, idx) => {
-                    const heightPercent = Math.max(8, Math.round((item.omzet / 52000000) * 100));
-                    const isPeak = item.month === 'Agu';
+                  {yearMonths.map((item, idx) => {
+                    const heightPercent = Math.max(8, Math.round((item.omzet / maxYearOmzet) * 100));
+                    const isPeak = item.month === peakMonthObj.month;
                     const shortMillion = `${(item.omzet / 1000000).toFixed(item.omzet % 1000000 === 0 ? 0 : 1)}jt`;
 
                     return (
                       <div key={idx} className="relative min-w-0 flex flex-col items-center justify-end h-full group">
                         {/* Tooltip on Hover (absolute so it never widens columns) */}
                         <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-[10px] font-bold py-1.5 px-2.5 rounded-lg whitespace-nowrap shadow-lg text-center">
-                          <div>{item.month}: {formatRupiah(item.omzet)}</div>
+                          <div>{item.month} {selectedYear}: {formatRupiah(item.omzet)}</div>
                           <div className="text-amber-400 font-normal">{item.orders} Pesanan</div>
                         </div>
 
@@ -813,68 +929,11 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-3 border-t border-slate-100">
                 <span className="flex items-center gap-1.5">
                   <span className="w-3 h-3 rounded-sm bg-[#996515]"></span>
-                  Bulan Event Karnaval Tertinggi
+                  Puncak Tertinggi {selectedYear}: {peakMonthObj.month} ({formatRupiah(peakMonthObj.omzet)})
                 </span>
-                <span>Rata-rata Omzet: <strong>Rp 23.400.000 / Bulan</strong></span>
+                <span>Rata-rata Omzet {selectedYear}: <strong>{formatRupiah(yearAvgOmzet)} / Bulan</strong></span>
               </div>
             </div>
-
-            {/* Status Pesanan Aktif Yang Sedang Diproduksi */}
-            <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900">
-                    Jumlah Pesanan Aktif Yang Sedang Diproduksi
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Pantauan tahapan pemotongan kain, jahit seragam, dan tuning presisi alat musik
-                  </p>
-                </div>
-                <button
-                  onClick={() => setActiveTab('pesanan')}
-                  className="text-xs font-bold text-amber-700 hover:underline flex items-center gap-1"
-                >
-                  <span>Lihat Semua Pesanan</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                {orders.map((ord) => (
-                  <div key={ord.id} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-blue-900 bg-blue-100/70 px-2 py-0.5 rounded">
-                            {ord.spkNumber}
-                          </span>
-                          <span className="text-xs font-extrabold text-slate-900">{ord.customerName}</span>
-                        </div>
-                        <p className="text-xs text-slate-600 mt-1 line-clamp-1">{ord.specifications}</p>
-                      </div>
-                      <span className="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                        {formatRupiah(ord.finalPrice)}
-                      </span>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-500">
-                        <span>Tahap: <strong>{ord.status}</strong></span>
-                        <span>{ord.progress}% Selesai</span>
-                      </div>
-                      <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                        <div
-                          style={{ width: `${ord.progress}%` }}
-                          className="h-full bg-[#996515] rounded-full"
-                        ></div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
           </div>
         )}
 
@@ -891,10 +950,10 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                   Basis Data Terpusat
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                  Profil Pemesan &amp; Pelanggan Instansi / Sekolah
+                  Profil Pemesan &amp; Pelanggan
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Rekapitulasi riwayat kontak, alamat, penanggung jawab (PIC), dan riwayat pesanan sekolah yang pernah memesan.
+                  Rekapitulasi riwayat kontak, asal daerah, alamat pengiriman, dan riwayat pesanan pelanggan.
                 </p>
               </div>
 
@@ -905,42 +964,26 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                   className="px-4 py-2 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Tambah Data Sekolah</span>
+                  <span>Tambah Data Pelanggan</span>
                 </button>
               </div>
             </div>
 
-            {/* Filter & Search Bar */}
+            {/* Search Bar */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-              <div className="relative w-full sm:w-80">
+              <div className="relative w-full sm:w-96">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Cari nama sekolah, PIC, alamat..."
+                  placeholder="Cari nama pemesan, asal daerah, alamat..."
                   value={customerSearch}
                   onChange={(e) => setCustomerSearch(e.target.value)}
                   className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-800"
                 />
               </div>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
-                <span className="text-slate-500 font-semibold flex items-center gap-1 flex-shrink-0">
-                  <Filter className="w-3.5 h-3.5" /> Jenjang:
-                </span>
-                {['semua', 'SD / MI', 'SMP / MTs', 'SMA / SMK', 'Korsik / Dinas'].map((j) => (
-                  <button
-                    key={j}
-                    onClick={() => setCustomerJenjang(j)}
-                    className={`px-3 py-1.5 rounded-lg font-bold capitalize transition-all flex-shrink-0 ${
-                      customerJenjang === j
-                        ? 'bg-[#0f2744] text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {j}
-                  </button>
-                ))}
-              </div>
+              <span className="text-xs font-semibold text-slate-500">
+                {filteredCustomers.length} Pemesan Terdata
+              </span>
             </div>
 
             {/* Customer Directory Table */}
@@ -948,10 +991,9 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
                   <tr>
-                    <th className="py-3.5 px-4">ID &amp; Nama Instansi</th>
-                    <th className="py-3.5 px-4">Jenjang</th>
-                    <th className="py-3.5 px-4">PIC / Penanggung Jawab</th>
-                    <th className="py-3.5 px-4">Alamat Domisili</th>
+                    <th className="py-3.5 px-4">ID &amp; Nama Pemesan</th>
+                    <th className="py-3.5 px-4">Asal Daerah &amp; Alamat</th>
+                    <th className="py-3.5 px-4">Kontak</th>
                     <th className="py-3.5 px-4 text-center">Total Pesanan</th>
                     <th className="py-3.5 px-4 text-right">Total Transaksi</th>
                     <th className="py-3.5 px-4 text-center">Aksi Cepat</th>
@@ -962,24 +1004,19 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                     <tr key={cust.id} className="hover:bg-slate-50 transition-colors">
                       <td className="py-3.5 px-4">
                         <span className="font-mono text-[10px] text-slate-400 block">{cust.id}</span>
-                        <strong className="text-sm text-slate-900 block mt-0.5">{cust.schoolName}</strong>
+                        <strong className="text-sm text-slate-900 block mt-0.5">{cust.pic || cust.schoolName}</strong>
                         <span className="text-[10px] text-emerald-600 font-semibold">{cust.status}</span>
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <span className="px-2 py-0.5 bg-blue-50 text-blue-800 rounded font-semibold text-[11px]">
-                          {cust.jenjang}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <strong className="text-slate-900 block">{cust.pic}</strong>
-                        <span className="text-slate-500 text-[11px] block">{cust.role}</span>
-                        <span className="text-slate-600 font-mono text-[11px] block">{cust.phone}</span>
-                      </td>
-
                       <td className="py-3.5 px-4 max-w-xs text-slate-600 text-[11px]">
-                        {cust.address}
+                        <span className="font-bold text-slate-800 block">{cust.origin || 'Yogyakarta & Sekitarnya'}</span>
+                        <span>{cust.address}</span>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <span className="text-slate-700 font-mono text-[11px] font-semibold flex items-center gap-1">
+                          <Phone className="w-3 h-3 text-emerald-600" /> {cust.phone}
+                        </span>
                       </td>
 
                       <td className="py-3.5 px-4 text-center">
@@ -1047,7 +1084,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                 className="px-5 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs sm:text-sm font-bold uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Catat Pesanan Baru / SPK</span>
+                <span>Catat Pesanan Baru / SPK</span>
               </button>
             </div>
 
@@ -1057,7 +1094,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Cari SPK, nama sekolah, rincian barang..."
+                  placeholder="Cari SPK, nama pemesan, rincian barang..."
                   value={orderSearch}
                   onChange={(e) => setOrderSearch(e.target.value)}
                   className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-800 bg-white"
@@ -1065,9 +1102,10 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               </div>
 
               <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-                {['semua', 'Menunggu Persetujuan', 'Menunggu Pembayaran', 'Menunggu', 'Sedang Produksi', 'Fitting Workshop', 'Siap Kirim', 'Selesai'].map((st) => (
+                {['Semua', 'Menunggu', 'Menunggu Persetujuan', 'Menunggu Pembayaran', 'Sedang Produksi', 'Fitting Workshop', 'Siap Kirim', 'Selesai'].map((st) => (
                   <button
                     key={st}
+                    type="button"
                     onClick={() => setOrderStatusFilter(st)}
                     className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-all flex-shrink-0 ${
                       orderStatusFilter === st
@@ -1225,7 +1263,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
             TAB 4: REKAPITULASI PENJUALAN OTOMATIS (SALES REPORTS)
            ======================================================== */}
         {activeTab === 'rekapitulasi' && (
-          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 animate-fadeIn">
+          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 animate-fadeIn print:border-0 print:shadow-none print:p-2">
             
             {/* Header Rekapitulasi */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -1242,8 +1280,9 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               </div>
 
               {/* Action Buttons: Cetak & Ekspor */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 print:hidden">
                 <button
+                  type="button"
                   onClick={() => window.print()}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl border border-slate-200 transition-colors flex items-center gap-1.5"
                 >
@@ -1252,11 +1291,12 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                 </button>
 
                 <button
-                  onClick={() => alert('Laporan penjualan otomatis diekspor ke format Excel / PDF.')}
-                  className="px-4 py-2 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
+                  type="button"
+                  onClick={handleExportExcel}
+                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Ekspor PDF / Excel</span>
+                  <span>Ekspor Excel (.xlsx)</span>
                 </button>
               </div>
             </div>
@@ -1305,16 +1345,24 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                     <tr>
                       <th className="py-3 px-4">No. Invoice</th>
                       <th className="py-3 px-4">Tanggal</th>
-                      <th className="py-3 px-4">Nama Sekolah / Instansi</th>
+                      <th className="py-3 px-4">Nama Pemesan</th>
                       <th className="py-3 px-4">Deskripsi Pesanan</th>
                       <th className="py-3 px-4">Metode Pembayaran</th>
                       <th className="py-3 px-4 text-right">Nominal Final</th>
                       <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4 text-center print:hidden">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700">
-                    {transactions.map((trx) => (
-                      <tr key={trx.id} className="hover:bg-slate-50 transition-colors">
+                    {transactions.map((trx, idx) => {
+                      const isOnCurrentPage = idx >= pageStartIdx && idx < pageEndIdx;
+                      return (
+                      <tr
+                        key={trx.id}
+                        className={`hover:bg-slate-50 transition-colors ${
+                          isOnCurrentPage ? '' : 'hidden print:table-row'
+                        }`}
+                      >
                         <td className="py-3 px-4 font-mono font-bold text-blue-900">
                           {trx.id}
                         </td>
@@ -1344,11 +1392,71 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                             {trx.status}
                           </span>
                         </td>
+                        <td className="py-3 px-4 text-center print:hidden">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTransaction(trx)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-navy-900 transition hover:bg-slate-100"
+                          >
+                            <Eye className="h-3.5 w-3.5 text-amber-600" />
+                            <span>Detail</span>
+                          </button>
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
+
+              {/* Pagination Controls (10 data per halaman) */}
+              {transactions.length > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs print:hidden">
+                  <p className="text-slate-500">
+                    Menampilkan{' '}
+                    <strong className="text-slate-800">
+                      {(safeTxPage - 1) * TX_PER_PAGE + 1}&ndash;
+                      {Math.min(safeTxPage * TX_PER_PAGE, transactions.length)}
+                    </strong>{' '}
+                    dari <strong className="text-slate-800">{transactions.length}</strong> transaksi (10 per halaman)
+                  </p>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeTxPage <= 1}
+                      onClick={() => setTxPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Sebelumnya
+                    </button>
+
+                    {Array.from({ length: totalTxPages }, (_, idx) => idx + 1).map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        onClick={() => setTxPage(pageNum)}
+                        className={`w-8 h-8 rounded-lg font-bold transition ${
+                          safeTxPage === pageNum
+                            ? 'bg-navy-900 text-white shadow-2xs'
+                            : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      disabled={safeTxPage >= totalTxPages}
+                      onClick={() => setTxPage((p) => Math.min(totalTxPages, p + 1))}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
           </div>
@@ -1384,7 +1492,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nama Instansi / Sekolah Pelanggan *
+                  Nama Pemesan *
                 </label>
                 <input
                   type="text"
@@ -1522,15 +1630,130 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
         </div>
       )}
 
+      {/* 6. MODAL DETAIL TRANSAKSI */}
+      {selectedTransaction && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs print:hidden"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedTransaction(null);
+          }}
+        >
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between bg-[#071527] px-6 py-4 text-white border-b-2 border-[#996515]">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gold-300">
+                  Detail Rincian Transaksi
+                </p>
+                <h3 className="mt-0.5 font-mono text-sm font-extrabold">
+                  {selectedTransaction.id}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTransaction(null)}
+                aria-label="Tutup detail transaksi"
+                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-6 text-xs">
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    Nama Pemesan
+                  </span>
+                  <strong className="mt-0.5 block text-sm font-extrabold text-slate-900">
+                    {selectedTransaction.schoolName}
+                  </strong>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-[11px] font-extrabold ${
+                    selectedTransaction.status.includes('Lunas')
+                      ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border border-amber-200 bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {selectedTransaction.status}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                  <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    Tanggal Transaksi
+                  </span>
+                  <span className="mt-1 block font-bold text-slate-800">
+                    {selectedTransaction.date}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                  <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    Metode Pembayaran
+                  </span>
+                  <span className="mt-1 block font-bold text-slate-800">
+                    {selectedTransaction.method}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                <span className="block text-[10px] font-bold uppercase text-slate-400">
+                  Deskripsi Pesanan
+                </span>
+                <p className="mt-1 leading-relaxed font-medium text-slate-700">
+                  {selectedTransaction.description}
+                </p>
+              </div>
+
+              <div className="space-y-2 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Subtotal</span>
+                  <span className="font-bold text-slate-800">
+                    {formatRupiah(selectedTransaction.subtotal ?? selectedTransaction.total)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Pajak</span>
+                  <span className="font-bold text-slate-800">
+                    {formatRupiah(selectedTransaction.tax || 0)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-amber-200 pt-2 text-sm font-black text-navy-900">
+                  <span>Nominal Final</span>
+                  <span className="text-[#996515]">
+                    {formatRupiah(selectedTransaction.total)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTransaction(null)}
+                  className="rounded-xl bg-navy-900 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-navy-800"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* FOOTER BAWAH */}
-      <footer className="py-6 px-6 text-center border-t border-slate-200 bg-white">
+      <footer className="py-6 px-6 text-center border-t border-slate-200 bg-white print:hidden">
         <span className="text-[11px] font-mono tracking-widest text-slate-400 uppercase">
           MARCHING POSE &bull; SISI PEMILIK (DASHBOARD ADMIN - IBU NUR HERWIYANTI) &bull; SISTEM INTERNAL
         </span>
       </footer>
 
       {/* Floating AI Chatbot 24/7 (Owner Mode) */}
-      <AiChatbot mode="owner" />
+      <div className="print:hidden">
+        <AiChatbot mode="owner" />
+      </div>
 
       </div>
     </div>

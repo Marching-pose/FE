@@ -211,7 +211,7 @@ export default function PaymentSimulationModal({ order, isOpen, onClose, onConfi
                 Pembayaran Pesanan (Simulasi)
               </h3>
               <p className="mt-0.5 text-[9px] text-white/65">
-                {order.id} · {order.school}
+                {order.id}{order.origin ? ` · Asal: ${order.origin}` : ''}
               </p>
             </div>
           </div>

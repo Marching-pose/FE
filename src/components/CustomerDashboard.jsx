@@ -55,8 +55,8 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
       ...fallback,
       ...src,
       contactName: src?.contactName || src?.name || fallback.contactName || 'Pelanggan',
+      origin: src?.origin || fallback.origin || 'Yogyakarta',
       whatsapp: src?.whatsapp || src?.phone_wa || src?.phone || fallback.whatsapp || '',
-      school: src?.school || src?.institution_name || fallback.school || '',
       address: src?.address || fallback.address || '',
     };
   };
@@ -497,15 +497,15 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
             }`}
           >
             <div
-              title={!isSidebarOpen ? `${profile.contactName} (${profile.school})` : undefined}
+              title={!isSidebarOpen ? `${profile.contactName} (${profile.origin || 'Pelanggan'})` : undefined}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900"
             >
-              {(profile.contactName || profile.school).slice(0, 1).toUpperCase()}
+              {(profile.contactName || 'P').slice(0, 1).toUpperCase()}
             </div>
             {isSidebarOpen && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-extrabold text-white">{profile.contactName}</p>
-                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.school}</p>
+                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.origin || 'Pelanggan'}</p>
               </div>
             )}
             {onLogout && (
@@ -595,11 +595,11 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
             <div className="mt-auto pt-4">
               <div className="flex items-center gap-3 rounded-2xl border border-navy-700 bg-navy-800 p-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900">
-                  {(profile.contactName || profile.school).slice(0, 1).toUpperCase()}
+                  {(profile.contactName || 'P').slice(0, 1).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-extrabold text-white">{profile.contactName}</p>
-                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.school}</p>
+                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.origin || 'Pelanggan'}</p>
                 </div>
                 {onLogout && (
                   <button
@@ -636,7 +636,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
               <img src="/logo.jpg" alt="" className="h-8 w-8 rounded-lg object-cover lg:hidden" />
               <div>
                 <p className="text-[10px] font-semibold text-slate-400">
-                  Portal Pelanggan / {profile.school || 'Akun Pelanggan'}
+                  Portal Pelanggan / {profile.origin || 'Pelanggan'}
                 </p>
                 <h1 className="truncate text-sm font-extrabold text-navy-900 sm:text-base">
                   Selamat Datang, {profile.contactName.split(' ').slice(-2).join(' ')}

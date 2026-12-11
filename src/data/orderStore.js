@@ -38,7 +38,8 @@ export const getAdminOrders = () => {
   const shared = getSharedOrders().map((ord) => ({
     id: ord.id,
     spkNumber: ord.spkNumber || `SPK/${ord.id}`,
-    customerName: ord.school,
+    customerName: ord.picName || ord.customerName || 'Pelanggan',
+    origin: ord.origin || '-',
     picName: ord.picName,
     whatsapp: ord.whatsapp,
     productCategory: `${ord.category} (Marketplace)`,
@@ -110,16 +111,17 @@ export const createSharedOrder = ({
         year: 'numeric',
       });
 
-  const orderId = `HRM-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`;
+  const orderId = `MP${Math.floor(1000 + Math.random() * 9000)}`;
   const total = orderType === 'sewa' ? rentalTotal : 0;
   const computedDp = orderType === 'sewa' ? dpAmount : 0;
+  const customerOrigin = profile.origin || 'Yogyakarta';
 
   const newOrder = {
     id: orderId,
-    spkNumber: `SPK/MP/${new Date().getFullYear()}/${String(Math.floor(100 + Math.random() * 900))}`,
+    spkNumber: `SPK/${orderId}`,
     date: formattedDate,
     eventDate: eventDate || new Date().toISOString().split('T')[0],
-    school: profile.school,
+    origin: customerOrigin,
     picName: profile.contactName,
     whatsapp: profile.whatsapp,
     deliveryAddress,
@@ -154,7 +156,7 @@ export const createSharedOrder = ({
   const newNotif = {
     id: Date.now(),
     title: 'Pesanan Baru via WhatsApp!',
-    desc: `${profile.school} mengajukan ${orderType === 'sewa' ? 'sewa' : 'pembelian'} ${orderTitle} (${paymentSchemeLabel} via ${paymentMethod}).`,
+    desc: `${profile.contactName} (${customerOrigin}) mengajukan ${orderType === 'sewa' ? 'sewa' : 'pembelian'} ${orderTitle} (${paymentSchemeLabel} via ${paymentMethod}).`,
     time: 'Baru saja',
     unread: true,
     type: 'order',
@@ -290,9 +292,9 @@ export const completeSimulatedPayment = (orderId, { paymentMethod, paymentRefere
   if (paidOrder) {
     const existingTransactions = safeRead(SHARED_TRANSACTIONS_KEY, []);
     const newTx = {
-      id: `INV-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`,
+      id: `INV-${paidOrder.id}`,
       date: new Date().toISOString().split('T')[0],
-      schoolName: paidOrder.school,
+      schoolName: `${paidOrder.picName || 'Pelanggan'} (${paidOrder.origin || '-'})`,
       description: `${paidOrder.title} (${paidOrder.paymentPlan === 'dp' ? 'DP 50%' : 'Pelunasan'})`,
       method: `Simulasi ${paymentMethod} (${paymentReference})`,
       subtotal: Number(paidAmount || 0),
@@ -306,7 +308,7 @@ export const completeSimulatedPayment = (orderId, { paymentMethod, paymentRefere
     const newNotif = {
       id: Date.now() + 1,
       title: 'Pembayaran Pelanggan Diterima!',
-      desc: `${paidOrder.school} telah membayar ${new Intl.NumberFormat('id-ID', {
+      desc: `${paidOrder.picName || 'Pelanggan'} (${paidOrder.origin || '-'}) telah membayar ${new Intl.NumberFormat('id-ID', {
         style: 'currency',
         currency: 'IDR',
         maximumFractionDigits: 0,

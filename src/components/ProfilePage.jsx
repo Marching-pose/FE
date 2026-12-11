@@ -24,13 +24,13 @@ const inputClass =
 
 export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCancel }) {
   const buildForm = (src) => {
-    const base = getToken() ? { role: 'PIC Pengadaan', school: '', address: '', whatsapp: '', email: '', contactName: '' } : CUSTOMER_PROFILE;
+    const base = getToken() ? { address: '', whatsapp: '', email: '', contactName: '', origin: '' } : CUSTOMER_PROFILE;
     return {
       ...base,
       ...src,
       contactName: src?.contactName || src?.name || base.contactName || '',
+      origin: src?.origin || src?.city || base.origin || '',
       whatsapp: src?.whatsapp || src?.phone_wa || src?.phone || base.whatsapp || '',
-      school: src?.school || src?.institution_name || base.school || '',
       address: src?.address || base.address || '',
       email: src?.email || base.email || '',
     };
@@ -57,7 +57,7 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
   };
 
   const handleSearchAddressOnMap = () => {
-    const query = (form.address || form.school || '').trim();
+    const query = (form.address || form.origin || '').trim();
     if (!query) return;
     setMapQuery(query);
     setGeoMessage('Peta diperbarui mengikuti alamat pengiriman.');
@@ -105,13 +105,13 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
         </p>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black text-white sm:text-xl">Pengaturan Profil Sekolah</h2>
+            <h2 className="text-lg font-black text-white sm:text-xl">Pengaturan Profil Pelanggan</h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
-              Pastikan data penanggung jawab, kontak, dan alamat pengiriman selalu sesuai untuk keperluan pesanan.
+              Pastikan data pemesan, asal daerah, kontak, dan alamat pengiriman selalu sesuai untuk keperluan pesanan.
             </p>
           </div>
           <div className="flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-[9px] font-extrabold text-emerald-300">
-            <ShieldCheck className="h-4 w-4 text-emerald-300" /> Akun sekolah terverifikasi
+            <ShieldCheck className="h-4 w-4 text-emerald-300" /> Akun pelanggan terverifikasi
           </div>
         </div>
       </section>
@@ -120,35 +120,37 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <p className="text-[9px] font-mono font-bold text-gold-700">01 / IDENTITAS SEKOLAH &amp; PEMBINA</p>
+              <p className="text-[9px] font-mono font-bold text-gold-700">01 / IDENTITAS PEMESAN &amp; ASAL DAERAH</p>
               <h3 className="mt-1 text-xs font-extrabold text-navy-900">Informasi utama pemesan</h3>
             </div>
-            <span className="hidden text-[9px] font-bold text-slate-400 sm:block">Profil Publik SPK</span>
+            <span className="hidden text-[9px] font-bold text-slate-400 sm:block">Profil Pemesan</span>
           </div>
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-[10px] font-bold text-slate-700 sm:col-span-2">
-                Nama Sekolah / Sanggar / Lembaga *
-                <span className="relative block">
-                  <Building2 className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input required value={form.school} onChange={updateField('school')} className={`${inputClass} pl-9`} />
-                </span>
-              </label>
-              <label className="text-[10px] font-bold text-slate-700">
-                Nama Lengkap Penanggung Jawab *
+                Nama Lengkap Pemesan *
                 <span className="relative block">
                   <UserRound className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input required value={form.contactName} onChange={updateField('contactName')} className={`${inputClass} pl-9`} />
                 </span>
               </label>
-              <label className="text-[10px] font-bold text-slate-700">
-                Jabatan / Peran Pengadaan *
-                <input required value={form.role} onChange={updateField('role')} className={inputClass} />
+              <label className="text-[10px] font-bold text-slate-700 sm:col-span-2">
+                Asal Daerah / Kota *
+                <span className="relative block">
+                  <MapPin className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    required
+                    value={form.origin || ''}
+                    onChange={updateField('origin')}
+                    placeholder="Contoh: Sleman, D.I. Yogyakarta"
+                    className={`${inputClass} pl-9`}
+                  />
+                </span>
               </label>
             </div>
             <aside className="rounded-xl bg-[#f7f9fc] p-3">
               <p className="flex items-center gap-1.5 text-[10px] font-extrabold text-navy-900">
-                <Mail className="h-3.5 w-3.5 text-gold-700" /> Alamat Email Kedinasan
+                <Mail className="h-3.5 w-3.5 text-gold-700" /> Alamat Email Aktif
               </p>
               <p className="mt-2 break-all text-[10px] font-semibold text-slate-600">{form.email}</p>
               <p className="mt-4 text-[9px] font-bold text-slate-500">Tingkat Kelengkapan Profil</p>
@@ -273,7 +275,13 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3.5 py-2.5 text-[9px]">
                   <div className="flex items-center gap-2 text-slate-600">
                     <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                    <span className="font-bold text-navy-900">{form.school}</span>
+                    <span className="font-bold text-navy-900">{form.contactName}</span>
+                    {form.origin && (
+                      <>
+                        <span className="text-slate-300">•</span>
+                        <span className="font-semibold text-amber-800">{form.origin}</span>
+                      </>
+                    )}
                     <span className="hidden text-slate-300 sm:inline">•</span>
                     <span className="hidden truncate max-w-md text-slate-500 sm:inline">{form.address}</span>
                   </div>

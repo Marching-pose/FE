@@ -143,7 +143,8 @@ export function mapBackendOrderToAdminOrder(o) {
     backendId: o.id,
     spkNumber: o.order_code,
     customerName:
-      o.customer?.institution_name || o.customer?.name || o.recipient_name || 'Pelanggan',
+      o.customer?.name || o.recipient_name || 'Pelanggan',
+    origin: o.shipping_city || o.shipping_province || o.customer?.city || '',
     customerContact: o.customer?.phone_wa || o.recipient_phone || '',
     productCategory: 'Pesanan Workshop',
     specifications:

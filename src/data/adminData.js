@@ -15,6 +15,68 @@ export const MONTHLY_SALES_DATA = [
   { month: 'Des', omzet: 18500000, orders: 8 },
 ];
 
+export const AVAILABLE_YEARS = [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+
+const YEAR_MULTIPLIERS = {
+  2015: 0.34,
+  2016: 0.41,
+  2017: 0.49,
+  2018: 0.58,
+  2019: 0.69,
+  2020: 0.28, // Masa pandemi
+  2021: 0.38,
+  2022: 0.72,
+  2023: 0.86,
+  2024: 1.0,
+  2025: 1.12,
+  2026: 1.24,
+};
+
+const YEAR_HIGHLIGHTS = {
+  2015: { customersCount: 6, topCustomers: ['Bpk. Agus (Sewon)', 'Ibu Sari (Bantul)', 'Bpk. Budi (Kasihan)'] },
+  2016: { customersCount: 8, topCustomers: ['Ibu Rina (Bantul)', 'Bpk. Bambang (Sleman)', 'Bpk. Hendra (Jogja)'] },
+  2017: { customersCount: 10, topCustomers: ['Bpk. Prasetyo (Sleman)', 'Ibu Nina (Jogja)', 'Bpk. Andi (Bantul)'] },
+  2018: { customersCount: 12, topCustomers: ['Bpk. Haryanto (Bantul)', 'Ibu Siti (Jogja)', 'Bpk. Hendra (Sleman)'] },
+  2019: { customersCount: 14, topCustomers: ['Bpk. Hendra (Sleman)', 'Ibu Siti (Jogja)', 'Bpk. Haryanto (Bantul)'] },
+  2020: { customersCount: 5, topCustomers: ['Bpk. Haryanto (Bantul)', 'Bpk. Prasetyo (Sleman)'] },
+  2021: { customersCount: 7, topCustomers: ['Bpk. Prasetyo (Sleman)', 'Ibu Nina (Jogja)'] },
+  2022: { customersCount: 15, topCustomers: ['Bpk. Hendra (Sleman)', 'Bpk. Prasetyo (Sleman)', 'Bpk. Bambang (Depok)'] },
+  2023: { customersCount: 17, topCustomers: ['Bpk. Hendra (Sleman)', 'Bpk. Haryanto (Bantul)', 'Ibu Siti (Jogja)'] },
+  2024: { customersCount: 20, topCustomers: ['Bpk. Prasetyo (Sleman)', 'Ibu Nina (Jogja)', 'Bpk. Haryanto (Bantul)'] },
+  2025: { customersCount: 23, topCustomers: ['Bpk. Hendra (Sleman)', 'Ibu Ratna (Jogja)', 'Ibu Sri (Karanganyar)'] },
+  2026: { customersCount: 25, topCustomers: ['Bpk. Hendra (Sleman)', 'Bpk. Fauzi (Jogja)', 'Bpk. Haryanto (Bantul)'] },
+};
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+export const YEARLY_SALES_BY_YEAR = Object.fromEntries(
+  AVAILABLE_YEARS.map((year) => {
+    const mult = YEAR_MULTIPLIERS[year] || 1;
+    const months = MONTHLY_SALES_DATA.map((item, idx) => {
+      // Sedikit variasi alami antar bulan per tahun
+      const wave = 1 + (((year * 7 + idx * 3) % 5) - 2) * 0.04;
+      const omzet = Math.round((item.omzet * mult * wave) / 100000) * 100000;
+      const orders = Math.max(1, Math.round(item.orders * mult * wave));
+      return {
+        month: MONTH_NAMES[idx],
+        omzet,
+        orders,
+      };
+    });
+
+    const meta = YEAR_HIGHLIGHTS[year] || { customersCount: 10, topCustomers: [] };
+    return [
+      year,
+      {
+        year,
+        months,
+        customersCount: meta.customersCount,
+        topCustomers: meta.topCustomers,
+      },
+    ];
+  })
+);
+
 export const INCOMING_NOTIFICATIONS = [
   {
     id: 1,
@@ -56,7 +118,7 @@ export const CUSTOMER_PROFILES = [
     schoolName: 'SMAN 1 Sleman',
     jenjang: 'SMA / SMK',
     pic: 'Drs. Prasetyo Wibowo, M.Pd',
-    role: 'Kepala Sekolah / Penanggung Jawab',
+    role: 'Pemesan / Penanggung Jawab',
     phone: '0812-3456-7891',
     address: 'Jl. Candi Gebang, Sleman, D.I. Yogyakarta',
     totalOrders: 4,
@@ -101,7 +163,7 @@ export const CUSTOMER_PROFILES = [
     totalOrders: 8,
     totalSpent: 38000000,
     lastOrderDate: '01 Agustus 2024',
-    status: 'Instansi Resmi / BOS & APBD',
+    status: 'Pelanggan Prioritas',
   },
   {
     id: 'CUST-005',

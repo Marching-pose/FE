@@ -49,7 +49,7 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder, 
             : activeFilter === 'Sedang Diproses'
               ? order.statusType === 'progress' || order.statusType === 'pending' || order.statusType === 'approved_unpaid'
               : order.category === activeFilter);
-        const searchableText = `${order.id} ${order.title} ${order.school}`.toLowerCase();
+        const searchableText = `${order.id} ${order.title} ${order.origin || ''}`.toLowerCase();
         return matchesFilter && searchableText.includes(search.toLowerCase());
       }),
     [orders, activeFilter, search]
@@ -67,7 +67,7 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder, 
               Riwayat Pesanan &amp; Repeat Order
             </h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
-              Lihat transaksi sekolah dan pesan kembali perlengkapan marching band dengan lebih praktis.
+              Lihat riwayat transaksi Anda dan pesan kembali perlengkapan marching band dengan lebih praktis.
             </p>
           </div>
           <label className="flex w-full items-center gap-2 rounded-xl border border-navy-700 bg-navy-800 px-3 py-2.5 xl:max-w-xs">
@@ -75,7 +75,7 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder, 
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari nomor pesanan..."
+              placeholder="Cari nomor pesanan atau asal..."
               className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-400"
             />
           </label>
@@ -125,8 +125,8 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder, 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-semibold text-slate-500">
                     <span className="rounded-md bg-slate-100 px-2 py-1 font-mono font-bold text-navy-900">{order.id}</span>
-                    <span className="flex items-center gap-1"><CalendarDays className="h-3 w-3" /> Tanggal Selesai: {order.date}</span>
-                    <span className="hidden sm:inline">{order.school}</span>
+                    <span className="flex items-center gap-1"><CalendarDays className="h-3 w-3" /> Tanggal: {order.date}</span>
+                    {order.origin && <span className="hidden sm:inline">Asal: {order.origin}</span>}
                   </div>
                   <span
                     className={`rounded-full px-2.5 py-1 text-[9px] font-extrabold ${
@@ -214,7 +214,7 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder, 
                       ? `Terbayar via ${order.paymentMethod}${order.paymentReference ? ` • Ref: ${order.paymentReference}` : ''}`
                       : order.statusType === 'approved_unpaid'
                         ? 'Pesanan disetujui Admin. Silakan lakukan pembayaran melalui tombol Bayar Sekarang.'
-                        : 'Dokumen transaksi dan layanan tersedia untuk sekolah'}
+                        : 'Dokumen transaksi dan layanan tersedia'}
                   </p>
                   <button type="button" className="inline-flex items-center gap-1 text-[9px] font-bold text-navy-800 hover:text-gold-700">
                     Detail <ChevronRight className="h-3 w-3" />

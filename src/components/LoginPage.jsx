@@ -115,8 +115,7 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
         email: regEmail.trim(),
         password: regPassword,
         phone_wa: regPhone.trim(),
-        institution_name:
-          registerRole === 'sekolah' ? 'Sekolah / Madrasah Terdaftar' : 'Sanggar / Komunitas',
+        institution_name: 'Sekolah / Instansi Terdaftar',
       });
       const { user, token } = res.data || {};
       if (token) setToken(token);
@@ -555,34 +554,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                 <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
                   Akses katalog pengadaan alat, booking kostum, &amp; administrasi resmi.
                 </p>
-              </div>
-
-              {/* Role Switcher */}
-              <div className="grid grid-cols-2 gap-2.5 mb-5">
-                <button
-                  type="button"
-                  onClick={() => setRegisterRole('sekolah')}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
-                    registerRole === 'sekolah'
-                      ? 'bg-[#0f2744] text-white border-[#0f2744] shadow-sm ring-2 ring-amber-400/40'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Users className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Panitia / Sekolah</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRegisterRole('komunitas')}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
-                    registerRole === 'komunitas'
-                      ? 'bg-[#0f2744] text-white border-[#0f2744] shadow-sm ring-2 ring-amber-400/40'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Music2 className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Sanggar / Komunitas</span>
-                </button>
               </div>
 
               <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
