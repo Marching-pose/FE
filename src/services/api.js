@@ -1,4 +1,9 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
+const DEFAULT_API_BASE_URL = 'https://marching-pose-be.vercel.app/api/v1';
+const RAW_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+const API_BASE_URL =
+  import.meta.env.DEV && RAW_API_BASE_URL.startsWith('https://marching-pose-be.vercel.app')
+    ? '/api/v1'
+    : RAW_API_BASE_URL;
 
 const TOKEN_KEY = 'marchingpose_token';
 const USER_KEY = 'marchingpose_user';
