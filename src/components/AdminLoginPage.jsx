@@ -10,47 +10,56 @@ import {
 } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 import AdminDashboard from './AdminDashboard';
+import { authApi, clearAuthSession, getStoredUser, getToken, setStoredUser, setToken } from '../services/api';
 
-const VALID_ADMIN_KEYS = ['12345678', 'HARM-2025-ADMIN'];
 const ADMIN_SESSION_STORAGE_KEY = 'marchingpose_admin_session';
 
 export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
   // Login form state
+  const [email, setEmail] = useState('owner@example.test');
   const [accessKey, setAccessKey] = useState('');
   const [showKey, setShowKey] = useState(false);
-  const [rememberSession, setRememberSession] = useState(false);
+  const [rememberSession, setRememberSession] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Require master key verification first before entering Portal Admin
+  // Require valid admin JWT session before entering Portal Admin
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     try {
-      return localStorage.getItem(ADMIN_SESSION_STORAGE_KEY) === 'true';
+      const token = getToken();
+      const user = getStoredUser();
+      return Boolean(token && user?.role === 'admin');
     } catch {
       return false;
     }
   });
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
+    const trimmedEmail = email.trim();
     const trimmedKey = accessKey.trim();
-    if (!trimmedKey) {
-      setErrorMsg('Kode akses admin tidak boleh kosong.');
+    if (!trimmedEmail || !trimmedKey) {
+      setErrorMsg('Email dan kata sandi admin tidak boleh kosong.');
       return;
     }
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      setIsLoading(false);
-
-      if (!VALID_ADMIN_KEYS.includes(trimmedKey)) {
-        setErrorMsg('Key akses admin tidak valid. Silakan periksa kembali atau klik "Lupa Kunci?".');
+    try {
+      const res = await authApi.login({
+        email: trimmedEmail,
+        password: trimmedKey,
+      });
+      const { user, token } = res.data || {};
+      if (user?.role !== 'admin') {
+        setErrorMsg('Akun ini bukan akun admin. Silakan gunakan akun pemilik/admin.');
         return;
       }
 
+      setToken(token);
+      setStoredUser(user);
       try {
         if (rememberSession) {
           localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, 'true');
@@ -63,24 +72,23 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
 
       setIsAuthenticated(true);
       if (onAdminLoginSuccess) {
-        onAdminLoginSuccess({
-          role: 'Super Admin',
-          name: 'Ibu Nur Herwiyanti (Workshop Admin)',
-          key: trimmedKey,
-        });
+        onAdminLoginSuccess(user);
       }
-    }, 400);
+    } catch (err) {
+      setErrorMsg(err.message || 'Email atau kata sandi admin tidak valid.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleLockPanel = () => {
     setIsAuthenticated(false);
     setAccessKey('');
     setErrorMsg('');
-    try {
-      localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
+    if (getToken()) {
+      authApi.logout().catch(() => {});
     }
+    clearAuthSession();
   };
 
   // If authenticated, render the dedicated Sisi Pemilik (Dashboard Admin - Ibu Nur Herwiyanti)
@@ -150,15 +158,35 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
           {/* Form */}
           <form onSubmit={handleLoginSubmit} className="w-full text-left space-y-4">
             
-            {/* Input Key Field */}
+            {/* Email Admin Field */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[11px] font-mono font-bold text-slate-700 uppercase">
-                  Kode Akses Admin / Master Key
+                  Email Admin
                 </label>
                 <span className="text-[11px] font-mono text-amber-700 font-semibold">
                   Marching Pose
                 </span>
+              </div>
+              <input
+                type="email"
+                required
+                placeholder="owner@example.test"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errorMsg) setErrorMsg('');
+                }}
+                className="w-full px-3.5 py-3 bg-[#f0f4f9] border border-slate-200/90 rounded-xl font-medium text-slate-900 text-xs sm:text-sm focus:ring-2 focus:ring-[#0f2744] focus:bg-white outline-none transition-all"
+              />
+            </div>
+
+            {/* Input Password Field */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] font-mono font-bold text-slate-700 uppercase">
+                  Kata Sandi Admin
+                </label>
               </div>
 
               <div className="relative">
@@ -166,7 +194,7 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
                   type={showKey ? 'text' : 'password'}
                   required
                   autoFocus
-                  placeholder="Masukkan key (contoh: 12345678)"
+                  placeholder="Masukkan kata sandi admin"
                   value={accessKey}
                   onChange={(e) => {
                     setAccessKey(e.target.value);

@@ -16,24 +16,53 @@ import AdminLoginPage from './components/AdminLoginPage';
 import AiChatbot from './components/AiChatbot';
 import CustomerDashboard from './components/CustomerDashboard';
 import { PRODUCTS } from './data/mockData';
+import {
+  authApi,
+  catalogApi,
+  clearAuthSession,
+  getStoredUser,
+  getToken,
+  setStoredUser,
+} from './services/api';
+import { mapBackendProduct } from './utils/mappers';
 
 export default function App() {
   const [currentView, setCurrentView] = useState('landing'); // 'landing' | 'login' | 'register' | 'admin-login' | 'customer'
   const [selectedProductId, setSelectedProductId] = useState(null);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
-  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(() => getStoredUser());
+  const [products, setProducts] = useState(PRODUCTS);
 
-  // Check saved login session and URL hash on load
+  // Check saved login session, validate token, fetch live catalog, and listen to URL hash
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('marchingpose_user') || localStorage.getItem('harmoni_user');
-      if (saved) {
-        setCurrentUser(JSON.parse(saved));
-      }
-    } catch (e) {
-      // ignore
+    const token = getToken();
+    if (token) {
+      authApi
+        .me()
+        .then((res) => {
+          const user = res?.data?.user;
+          if (user) {
+            setCurrentUser(user);
+            setStoredUser(user);
+          }
+        })
+        .catch(() => {
+          clearAuthSession();
+          setCurrentUser(null);
+        });
     }
+
+    catalogApi
+      .getProducts({ limit: 50 })
+      .then((res) => {
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          setProducts(res.data.map(mapBackendProduct));
+        }
+      })
+      .catch(() => {
+        // Keep mock PRODUCTS fallback when backend/DB is not yet connected
+      });
 
     const handleHash = () => {
       const hash = window.location.hash;
@@ -56,7 +85,7 @@ export default function App() {
     if (view === 'login') window.location.hash = '#login';
     else if (view === 'register') window.location.hash = '#register';
     else if (view === 'admin-login') window.location.hash = '#admin';
-    else if (view === 'customer') window.location.hash = '#customer/history';
+    else if (view === 'customer') window.location.hash = '#customer/marketplace';
     else {
       window.location.hash = '#';
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -65,30 +94,29 @@ export default function App() {
 
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
-    try {
-      localStorage.setItem('marchingpose_user', JSON.stringify(user));
-    } catch (e) {
-      // ignore
+    setStoredUser(user);
+    if (user?.role === 'admin') {
+      handleNavigate('admin-login');
+    } else {
+      handleNavigate('customer');
     }
-    handleNavigate('customer');
   };
 
   const handleLogout = () => {
-    setCurrentUser(null);
-    try {
-      localStorage.removeItem('marchingpose_user');
-      localStorage.removeItem('harmoni_user');
-    } catch (e) {
-      // ignore
+    if (getToken()) {
+      authApi.logout().catch(() => {});
     }
+    clearAuthSession();
+    setCurrentUser(null);
   };
 
-  const selectedProduct = PRODUCTS.find((p) => p.id === selectedProductId);
+  const selectedProduct = products.find((p) => p.id === selectedProductId);
 
   if (currentView === 'customer') {
     return (
       <CustomerDashboard
         customer={currentUser || undefined}
+        products={products}
         onLogout={() => {
           handleLogout();
           handleNavigate('login');
@@ -154,7 +182,7 @@ export default function App() {
         <WhyChooseUs />
 
         {/* Peralatan Musik & Seragam Drumband */}
-        <Catalog onSelectProduct={(id) => setSelectedProductId(id)} />
+        <Catalog products={products} onSelectProduct={(id) => setSelectedProductId(id)} />
 
         {/* Kepercayaan dari Sekolah & Instansi */}
         <Testimonials />

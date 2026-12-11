@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
+import { authApi, setStoredUser, setToken } from '../services/api';
 
 export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'masuk' }) {
   const [activeTab, setActiveTab] = useState(initialTab); // 'masuk' | 'daftar'
@@ -62,31 +63,36 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
     setFeedback(null);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFeedback(null);
     setIsLoading(true);
 
-    setTimeout(() => {
-      setIsLoading(false);
-      const isEmail = emailOrPhone.includes('@');
-      const user = {
-        name: isEmail ? emailOrPhone.split('@')[0] : 'PIC Kontingen',
-        email: isEmail ? emailOrPhone : `${emailOrPhone}@kontingen.id`,
-        school: 'Sekolah / Madrasah Terdaftar',
-        role: 'Panitia Pengadaan',
-      };
+    try {
+      const res = await authApi.login({
+        email: emailOrPhone.trim(),
+        password,
+      });
+      const { user, token } = res.data || {};
+      if (token) setToken(token);
+      if (user) setStoredUser(user);
+
       if (onLoginSuccess) onLoginSuccess(user);
-      else onNavigate('customer');
-    }, 600);
+      else onNavigate(user?.role === 'admin' ? 'admin-login' : 'customer');
+    } catch (err) {
+      const detail = err.errors?.[0]?.message || err.message || 'Gagal masuk. Periksa email dan kata sandi.';
+      setFeedback({ type: 'error', message: detail });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleRegisterSubmit = (e) => {
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setFeedback(null);
 
-    if (regPassword.length < 8) {
-      setFeedback({ type: 'error', message: 'Kata sandi minimal harus 8 karakter.' });
+    if (regPassword.length < 8 || !/[a-zA-Z]/.test(regPassword) || !/[0-9]/.test(regPassword)) {
+      setFeedback({ type: 'error', message: 'Kata sandi minimal 8 karakter dan harus mengandung huruf serta angka.' });
       return;
     }
     if (regPassword !== regConfirmPassword) {
@@ -103,18 +109,27 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      setIsLoading(false);
-      const newUser = {
-        name: regFullName || 'Panitia Terdaftar',
-        email: regEmail,
-        phone: regPhone || '081234567890',
-        school: registerRole === 'sekolah' ? 'Sekolah / Madrasah Terdaftar' : 'Sanggar Marching Pose',
-        role: registerRole === 'sekolah' ? 'Panitia Pengadaan Sekolah' : 'Pembina Sanggar / Komunitas',
-      };
-      if (onLoginSuccess) onLoginSuccess(newUser);
+    try {
+      const res = await authApi.register({
+        name: regFullName.trim(),
+        email: regEmail.trim(),
+        password: regPassword,
+        phone_wa: regPhone.trim(),
+        institution_name:
+          registerRole === 'sekolah' ? 'Sekolah / Madrasah Terdaftar' : 'Sanggar / Komunitas',
+      });
+      const { user, token } = res.data || {};
+      if (token) setToken(token);
+      if (user) setStoredUser(user);
+
+      if (onLoginSuccess) onLoginSuccess(user);
       else onNavigate('customer');
-    }, 700);
+    } catch (err) {
+      const detail = err.errors?.[0]?.message || err.message || 'Pendaftaran gagal. Periksa kembali data Anda.';
+      setFeedback({ type: 'error', message: detail });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleGoogleLogin = () => {

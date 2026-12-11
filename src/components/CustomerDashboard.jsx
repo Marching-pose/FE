@@ -22,42 +22,113 @@ import OrderHistory from './OrderHistory';
 import OrderSummaryDrawer from './OrderSummaryDrawer';
 import OrderTrackingPage from './OrderTrackingPage';
 import ProfilePage from './ProfilePage';
+import { authApi, getToken, ordersApi, setStoredUser } from '../services/api';
 
 const MARKETPLACE_PRODUCTS = [...PRODUCTS, ...CUSTOMER_MARKETPLACE_PRODUCTS];
 
 const CUSTOMER_NAVIGATION = [
   { id: 'marketplace', label: 'Marketplace Produk', icon: ShoppingBag },
   { id: 'history', label: 'Riwayat & Repeat Order', icon: ClipboardList },
-  { id: 'tracking', label: 'Pelacakan Pesanan', icon: MapPin, badge: 'Aktif' },
+  { id: 'tracking', label: 'Pelacakan Pesanan', icon: MapPin },
   { id: 'profile', label: 'Pengaturan Profil', icon: Settings },
 ];
 
 const getPageFromHash = () => {
   const pageId = window.location.hash.split('/')[1];
-  return CUSTOMER_NAVIGATION.some((page) => page.id === pageId) ? pageId : 'history';
+  return CUSTOMER_NAVIGATION.some((page) => page.id === pageId) ? pageId : 'marketplace';
 };
 
-export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogout }) {
+export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, products = [], onLogout }) {
   const [activePage, setActivePage] = useState(getPageFromHash);
   const [notice, setNotice] = useState('');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [profile, setProfile] = useState({
-    ...CUSTOMER_PROFILE,
-    ...customer,
-    contactName: customer.contactName || customer.name || CUSTOMER_PROFILE.contactName,
-    whatsapp: customer.whatsapp || customer.phone || CUSTOMER_PROFILE.whatsapp,
-  });
-  const [deliveryAddress, setDeliveryAddress] = useState(profile.address);
+  const buildProfileState = (src) => {
+    const isLoggedIn = Boolean(getToken());
+    const fallback = isLoggedIn ? {} : CUSTOMER_PROFILE;
+    return {
+      ...fallback,
+      ...src,
+      contactName: src?.contactName || src?.name || fallback.contactName || 'Pelanggan',
+      whatsapp: src?.whatsapp || src?.phone_wa || src?.phone || fallback.whatsapp || '',
+      school: src?.school || src?.institution_name || fallback.school || '',
+      address: src?.address || fallback.address || '',
+    };
+  };
+
+  const [profile, setProfile] = useState(() => buildProfileState(customer));
+  const [deliveryAddress, setDeliveryAddress] = useState(() => buildProfileState(customer).address);
   const [cart, setCart] = useState([]);
-  const [orders, setOrders] = useState(CUSTOMER_ORDERS);
+  const [orders, setOrders] = useState(() => (getToken() ? [] : CUSTOMER_ORDERS));
+
+  useEffect(() => {
+    const nextProfile = buildProfileState(customer);
+    setProfile(nextProfile);
+    setDeliveryAddress(nextProfile.address);
+  }, [customer]);
+
+  useEffect(() => {
+    if (!getToken()) return;
+    ordersApi
+      .getOrders({ limit: 50 })
+      .then((res) => {
+        if (Array.isArray(res?.data)) {
+          const statusTypeMap = {
+            menunggu_dp: 'pending',
+            dalam_produksi: 'progress',
+            siap_kirim: 'progress',
+            selesai: 'complete',
+            dibatalkan: 'cancelled',
+          };
+          const statusLabelMap = {
+            menunggu_dp: 'Menunggu DP',
+            dalam_produksi: 'Sedang Produksi',
+            siap_kirim: 'Siap Kirim',
+            selesai: 'Selesai',
+            dibatalkan: 'Dibatalkan',
+          };
+          const mapped = res.data.map((o) => ({
+            id: o.order_code || String(o.id),
+            backendId: o.id,
+            orderStatus: o.order_status,
+            date: o.created_at
+              ? new Date(o.created_at).toLocaleDateString('id-ID', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })
+              : '-',
+            school: customer?.institution_name || customer?.school || '-',
+            status: statusLabelMap[o.order_status] || o.order_status,
+            statusType: statusTypeMap[o.order_status] || 'pending',
+            category: 'Pesanan',
+            title: `Pesanan ${o.order_code}`,
+            description: `${o.items_count || 1} item pesanan · Skema: ${
+              o.payment_scheme === 'dp_50' ? 'DP 50%' : 'Pelunasan'
+            }`,
+            image: '/costumes/seragam-pasukan-drumband.jpg',
+            total: Number(o.final_total ?? o.estimated_total ?? 0),
+            dpAmount: Number(o.estimated_dp_amount ?? 0),
+            itemsCount: Number(o.items_count || 1),
+            items: `${o.items_count || 1} unit`,
+            canRepeat: o.order_status === 'selesai',
+          }));
+          setOrders(mapped);
+        }
+      })
+      .catch(() => {
+        // Keep empty orders if request fails while logged in
+      });
+  }, [customer]);
   const [isOrderSummaryOpen, setIsOrderSummaryOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
+  const marketplaceProducts = products.length > 0 ? products : MARKETPLACE_PRODUCTS;
+
   const cartItems = cart
     .map((item) => ({
       ...item,
-      product: MARKETPLACE_PRODUCTS.find((product) => product.id === item.id),
+      product: marketplaceProducts.find((product) => product.id === item.id),
     }))
     .filter((item) => item.product);
   const cartItemCount = cartItems.reduce((total, item) => total + item.quantity, 0);
@@ -87,7 +158,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
     setCart((items) => items.filter((item) => item.id !== productId));
   };
 
-  const handleCreateOrder = ({
+  const handleCreateOrder = async ({
     cartItems: orderedItems,
     itemCount: totalUnits,
     orderType,
@@ -120,11 +191,40 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
           year: 'numeric',
         });
 
+    let backendOrder = null;
+    const hasNumericProductIds = orderedItems.every(({ product }) => Number.isInteger(Number(product.id)) && Number(product.id) > 0);
+    if (getToken() && hasNumericProductIds) {
+      try {
+        const res = await ordersApi.createOrder({
+          recipient_name: profile.contactName || profile.name || 'Pemesan',
+          recipient_phone: profile.whatsapp || '081234567890',
+          shipping_address: deliveryAddress || profile.address || 'Alamat Pengiriman',
+          payment_scheme: paymentPlan === 'dp' ? 'dp_50' : 'full_payment',
+          items: orderedItems.map(({ product, quantity }) => ({
+            product_id: Number(product.id),
+            quantity,
+            customer_notes: notes || undefined,
+          })),
+        });
+        backendOrder = res?.data?.order || null;
+        if (res?.data?.wa_url) {
+          window.open(res.data.wa_url, '_blank');
+          if (backendOrder?.id) {
+            ordersApi.waRedirect(backendOrder.id).catch(() => {});
+          }
+        }
+      } catch (err) {
+        showNotice(err.message || 'Gagal menyimpan pesanan ke server, disimpan sementara di sesi.');
+      }
+    }
+
     const newOrder = {
-      id: `HRM-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`,
+      id: backendOrder?.order_code || `HRM-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`,
+      backendId: backendOrder?.id,
+      orderStatus: backendOrder?.order_status || 'menunggu_dp',
       date: formattedDate,
       school: profile.school,
-      status: 'Menunggu Persetujuan Admin',
+      status: 'Menunggu DP',
       statusType: 'pending',
       category: orderType === 'sewa' ? 'Sewa' : 'Pembelian',
       title: orderTitle,
@@ -132,10 +232,11 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
         orderType === 'sewa' ? ` (${duration} hari)` : ''
       }.${notes ? ` Catatan: ${notes}` : ''}`,
       image: firstItem?.image || '/costumes/seragam-pasukan-drumband.jpg',
-      total: orderType === 'sewa' ? rentalTotal : 0,
-      dpAmount: orderType === 'sewa' ? dpAmount : 0,
+      total: backendOrder ? Number(backendOrder.estimated_total || 0) : orderType === 'sewa' ? rentalTotal : 0,
+      dpAmount: backendOrder ? Number(backendOrder.estimated_dp_amount || 0) : orderType === 'sewa' ? dpAmount : 0,
       paymentPlan,
       paymentMethod,
+      itemsCount: totalUnits,
       items: `${totalUnits} unit`,
       canRepeat: false,
     };
@@ -183,6 +284,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
     if (activePage === 'marketplace') {
       return (
         <CustomerMarketplace
+          products={marketplaceProducts}
           cartItemCount={cartItemCount}
           onAddToCart={addToCart}
           onOpenOrderSummary={() => setIsOrderSummaryOpen(true)}
@@ -191,16 +293,38 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
     }
 
     if (activePage === 'tracking') {
-      return <OrderTrackingPage />;
+      return (
+        <OrderTrackingPage
+          orders={orders}
+          customer={profile}
+          onBrowseCatalog={() => navigateToPage('marketplace')}
+        />
+      );
     }
 
     if (activePage === 'profile') {
       return (
         <ProfilePage
           customer={profile}
-          onSave={(updatedProfile) => {
+          onSave={async (updatedProfile) => {
             setProfile(updatedProfile);
             setDeliveryAddress(updatedProfile.address);
+            if (getToken()) {
+              try {
+                const res = await authApi.updateMe({
+                  name: updatedProfile.contactName || updatedProfile.name,
+                  institution_name: updatedProfile.school,
+                  phone_wa: updatedProfile.whatsapp,
+                  address: updatedProfile.address,
+                });
+                if (res?.data?.user) setStoredUser(res.data.user);
+                showNotice('Perubahan profil berhasil disimpan ke server.');
+                return;
+              } catch (err) {
+                showNotice(err.message || 'Profil disimpan lokal (gagal sinkron ke server).');
+                return;
+              }
+            }
             showNotice('Perubahan profil tersimpan di sesi ini.');
           }}
           onCancel={() => navigateToPage('history')}
@@ -211,7 +335,20 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
     return (
       <OrderHistory
         orders={orders}
-        onRepeatOrder={() => showNotice('Pesanan ulang siap dikonsultasikan dengan tim kami.')}
+        onRepeatOrder={async (order) => {
+          if (getToken() && order?.backendId) {
+            try {
+              const res = await ordersApi.repeatOrder(order.backendId);
+              if (res?.data?.wa_url) window.open(res.data.wa_url, '_blank');
+              showNotice('Repeat order berhasil dibuat & siap dikonfirmasi via WhatsApp.');
+              return;
+            } catch (err) {
+              showNotice(err.message || 'Gagal membuat repeat order.');
+              return;
+            }
+          }
+          showNotice('Pesanan ulang siap dikonsultasikan dengan tim kami.');
+        }}
       />
     );
   };
@@ -429,7 +566,9 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
               </button>
               <img src="/logo.jpg" alt="" className="h-8 w-8 rounded-lg object-cover lg:hidden" />
               <div>
-                <p className="text-[10px] font-semibold text-slate-400">Portal Pelanggan / {profile.school}</p>
+                <p className="text-[10px] font-semibold text-slate-400">
+                  Portal Pelanggan / {profile.school || 'Akun Pelanggan'}
+                </p>
                 <h1 className="truncate text-sm font-extrabold text-navy-900 sm:text-base">
                   Selamat Datang, {profile.contactName.split(' ').slice(-2).join(' ')}
                 </h1>

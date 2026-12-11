@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { PRODUCTS, WORKSHOP_INFO } from '../data/mockData';
+import { chatbotApi } from '../services/api';
 
 const INITIAL_MESSAGES = [
   {
@@ -204,14 +205,14 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
     };
   };
 
-  const handleSendMessage = (textToSend) => {
-    const query = textToSend || inputText;
-    if (!query.trim()) return;
+  const handleSendMessage = async (textToSend) => {
+    const query = (textToSend || inputText).trim();
+    if (!query) return;
 
     const userMessage = {
       id: `user-${Date.now()}`,
       sender: 'user',
-      text: query.trim(),
+      text: query,
       time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
     };
 
@@ -219,8 +220,23 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
     setInputText('');
     setIsTyping(true);
 
-    // Realistic typing delay
-    setTimeout(() => {
+    try {
+      const res = await chatbotApi.askCustomer(query);
+      const data = res?.data;
+      if (data?.reply) {
+        const botMessage = {
+          id: `bot-${Date.now()}`,
+          sender: 'bot',
+          text: data.reply,
+          time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          actionType: data.handoff || data.wa_url ? 'whatsapp' : undefined,
+          waUrl: data.wa_url || undefined,
+        };
+        setMessages((prev) => [...prev, botMessage]);
+        return;
+      }
+      throw new Error('Empty reply');
+    } catch {
       const reply = generateAiReply(query);
       const botMessage = {
         id: `bot-${Date.now()}`,
@@ -229,10 +245,10 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
         time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
         actionType: reply.actionType,
       };
-
       setMessages((prev) => [...prev, botMessage]);
+    } finally {
       setIsTyping(false);
-    }, 700);
+    }
   };
 
   const handleFormSubmit = (e) => {

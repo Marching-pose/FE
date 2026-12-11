@@ -31,6 +31,7 @@ const formatRupiah = (amount) =>
   }).format(amount);
 
 export default function CustomerMarketplace({
+  products = MARKETPLACE_PRODUCTS,
   cartItemCount = 0,
   onAddToCart,
   onOpenOrderSummary,
@@ -41,7 +42,7 @@ export default function CustomerMarketplace({
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return MARKETPLACE_PRODUCTS.filter((product) => {
+    return products.filter((product) => {
       const matchesCategory = category === 'all' || product.category === category;
       const searchableText = [
         product.title,
@@ -54,7 +55,7 @@ export default function CustomerMarketplace({
         .toLowerCase();
       return matchesCategory && searchableText.includes(query);
     });
-  }, [category, search]);
+  }, [category, search, products]);
 
   const addToCart = (product) => {
     if (onAddToCart) onAddToCart(product);
@@ -110,7 +111,7 @@ export default function CustomerMarketplace({
             >
               <Icon className="h-3.5 w-3.5" />
               {label}
-              {id === 'all' && <span className="opacity-70">({MARKETPLACE_PRODUCTS.length})</span>}
+              {id === 'all' && <span className="opacity-70">({products.length})</span>}
             </button>
           ))}
         </div>

@@ -1,13 +1,31 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AtSign, Building2, CheckCircle2, Download, Mail, MapPin, Save, ShieldCheck, UserRound, X } from 'lucide-react';
 import { CUSTOMER_PROFILE } from '../data/customerData';
+import { getToken } from '../services/api';
 
 const inputClass =
   'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[11px] text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-navy-700 focus:ring-2 focus:ring-navy-900/10';
 
 export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCancel }) {
-  const [form, setForm] = useState({ ...CUSTOMER_PROFILE, ...customer });
+  const buildForm = (src) => {
+    const base = getToken() ? { role: 'PIC Pengadaan', school: '', address: '', whatsapp: '', email: '', contactName: '' } : CUSTOMER_PROFILE;
+    return {
+      ...base,
+      ...src,
+      contactName: src?.contactName || src?.name || base.contactName || '',
+      whatsapp: src?.whatsapp || src?.phone_wa || src?.phone || base.whatsapp || '',
+      school: src?.school || src?.institution_name || base.school || '',
+      address: src?.address || base.address || '',
+      email: src?.email || base.email || '',
+    };
+  };
+
+  const [form, setForm] = useState(() => buildForm(customer));
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    setForm(buildForm(customer));
+  }, [customer]);
 
   const updateField = (field) => (event) => {
     setForm((current) => ({ ...current, [field]: event.target.value }));

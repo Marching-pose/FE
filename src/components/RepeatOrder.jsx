@@ -2,8 +2,8 @@ import React from 'react';
 import { ArrowRight, Clock3, Repeat2, Sparkles } from 'lucide-react';
 import { CUSTOMER_ORDERS } from '../data/customerData';
 
-export default function RepeatOrder({ onRepeatOrder }) {
-  const repeatableOrders = CUSTOMER_ORDERS.filter((order) => order.canRepeat);
+export default function RepeatOrder({ orders = CUSTOMER_ORDERS, onRepeatOrder }) {
+  const repeatableOrders = orders.filter((order) => order.canRepeat);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -23,26 +23,35 @@ export default function RepeatOrder({ onRepeatOrder }) {
       </div>
 
       <div className="mt-4 space-y-3">
-        {repeatableOrders.map((order) => (
-          <article key={order.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-            <div className="flex gap-3">
-              <img src={order.image} alt="" className="h-14 w-14 rounded-lg object-cover" />
-              <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-[10px] font-extrabold leading-relaxed text-navy-900">{order.title}</p>
-                <p className="mt-1 flex items-center gap-1 text-[9px] text-slate-400">
-                  <Clock3 className="h-3 w-3" /> Pesanan {order.date}
-                </p>
+        {repeatableOrders.length > 0 ? (
+          repeatableOrders.map((order) => (
+            <article key={order.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+              <div className="flex gap-3">
+                <img src={order.image} alt="" className="h-14 w-14 rounded-lg object-cover" />
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-[10px] font-extrabold leading-relaxed text-navy-900">{order.title}</p>
+                  <p className="mt-1 flex items-center gap-1 text-[9px] text-slate-400">
+                    <Clock3 className="h-3 w-3" /> Pesanan {order.date}
+                  </p>
+                </div>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onRepeatOrder?.(order)}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-navy-900/10 bg-white px-3 py-2 text-[9px] font-extrabold text-navy-900 transition hover:border-navy-900 hover:bg-navy-900 hover:text-white"
-            >
-              Pesan ulang paket ini <ArrowRight className="h-3 w-3" />
-            </button>
-          </article>
-        ))}
+              <button
+                type="button"
+                onClick={() => onRepeatOrder?.(order)}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-navy-900/10 bg-white px-3 py-2 text-[9px] font-extrabold text-navy-900 transition hover:border-navy-900 hover:bg-navy-900 hover:text-white"
+              >
+                Pesan ulang paket ini <ArrowRight className="h-3 w-3" />
+              </button>
+            </article>
+          ))
+        ) : (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
+            <p className="text-[10px] font-bold text-slate-600">Belum ada pesanan untuk diulang</p>
+            <p className="mt-1 text-[9px] text-slate-400">
+              Pesanan yang sudah selesai akan muncul di sini untuk repeat order.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="mt-4 rounded-xl bg-[#f8faff] p-3">

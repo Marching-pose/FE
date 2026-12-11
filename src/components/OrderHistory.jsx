@@ -27,6 +27,10 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
   const inProgressCount = orders.filter(
     (order) => order.statusType === 'progress' || order.statusType === 'pending'
   ).length;
+  const totalUnitsCount = orders.reduce(
+    (sum, order) => sum + (Number.isFinite(order.itemsCount) ? order.itemsCount : 0),
+    0
+  );
 
   const visibleOrders = useMemo(
     () =>
@@ -73,7 +77,7 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
             ['Total Transaksi', `${orders.length} transaksi`],
             ['Pesanan Selesai', `${completedCount} pesanan`],
             ['Sedang Diproses', `${inProgressCount} pesanan`],
-            ['Instrumen Terdata', '32 unit'],
+            ['Item Terdata', `${totalUnitsCount} unit`],
           ].map(([label, value]) => (
             <div key={label} className="rounded-xl border border-slate-100 bg-[#f8faff] p-3">
               <p className="text-[9px] font-bold text-slate-400">{label}</p>
@@ -191,13 +195,19 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
               <Package className="mx-auto h-7 w-7 text-slate-300" />
-              <p className="mt-2 text-xs font-bold text-slate-600">Pesanan tidak ditemukan</p>
-              <p className="mt-1 text-[10px] text-slate-400">Coba kata kunci atau filter yang berbeda.</p>
+              <p className="mt-2 text-xs font-bold text-slate-600">
+                {orders.length === 0 ? 'Belum ada transaksi' : 'Pesanan tidak ditemukan'}
+              </p>
+              <p className="mt-1 text-[10px] text-slate-400">
+                {orders.length === 0
+                  ? 'Pesanan yang Anda buat melalui Marketplace akan muncul di sini.'
+                  : 'Coba kata kunci atau filter yang berbeda.'}
+              </p>
             </div>
           )}
         </section>
 
-        <RepeatOrder onRepeatOrder={onRepeatOrder} />
+        <RepeatOrder orders={orders} onRepeatOrder={onRepeatOrder} />
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { TESTIMONIALS } from '../data/mockData';
+import { storeApi } from '../services/api';
+import { mapBackendTestimonial } from '../utils/mappers';
 import {
   Star,
   Quote,
@@ -15,6 +17,20 @@ import {
 
 export default function Testimonials() {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const [testimonials, setTestimonials] = useState(TESTIMONIALS);
+
+  useEffect(() => {
+    storeApi
+      .getTestimonials(6)
+      .then((res) => {
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          setTestimonials(res.data.map(mapBackendTestimonial));
+        }
+      })
+      .catch(() => {
+        // Keep mock TESTIMONIALS fallback
+      });
+  }, []);
 
   return (
     <section id="testimoni" className="py-20 bg-slate-50/90 border-t border-slate-200/70 relative">
@@ -38,7 +54,7 @@ export default function Testimonials() {
 
         {/* Testimonials Grid with Real Photos */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-7 lg:gap-8">
-          {TESTIMONIALS.map((item) => (
+          {testimonials.map((item) => (
             <div
               key={item.id}
               className="group bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between"

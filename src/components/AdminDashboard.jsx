@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   LogOut,
@@ -35,6 +35,8 @@ import {
   SALES_TRANSACTIONS,
 } from '../data/adminData';
 import { WORKSHOP_INFO } from '../data/mockData';
+import { adminApi, getToken } from '../services/api';
+import { mapBackendOrderToAdminOrder } from '../utils/mappers';
 
 export default function AdminDashboard({ onNavigate, onLockPanel }) {
   const [activeTab, setActiveTab] = useState('ringkasan'); // 'ringkasan' | 'pelanggan' | 'pesanan' | 'rekapitulasi'
@@ -44,6 +46,48 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   const [customers, setCustomers] = useState(CUSTOMER_PROFILES);
   const [transactions, setTransactions] = useState(SALES_TRANSACTIONS);
   const [notifications, setNotifications] = useState(INCOMING_NOTIFICATIONS);
+
+  useEffect(() => {
+    if (!getToken()) return;
+    Promise.allSettled([
+      adminApi.getOrders({ limit: 50 }),
+      adminApi.getCustomers({ limit: 50 }),
+      adminApi.getPayments({ limit: 50 }),
+    ]).then(([ordersRes, customersRes, paymentsRes]) => {
+      if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value?.data) && ordersRes.value.data.length > 0) {
+        setOrders(ordersRes.value.data.map(mapBackendOrderToAdminOrder));
+      }
+      if (customersRes.status === 'fulfilled' && Array.isArray(customersRes.value?.data) && customersRes.value.data.length > 0) {
+        setCustomers(
+          customersRes.value.data.map((c) => ({
+            id: c.id,
+            schoolName: c.institution_name || c.name,
+            pic: c.name,
+            phone: c.phone_wa || '-',
+            address: c.address || '-',
+            jenjang: 'Instansi / Sekolah',
+            ordersCount: Number(c.orders_count || 0),
+            totalSpent: Number(c.total_spent || 0),
+          }))
+        );
+      }
+      if (paymentsRes.status === 'fulfilled' && Array.isArray(paymentsRes.value?.data) && paymentsRes.value.data.length > 0) {
+        setTransactions(
+          paymentsRes.value.data.map((p) => ({
+            id: `PAY-${p.id}`,
+            date: p.paid_at ? p.paid_at.split('T')[0] : '-',
+            schoolName: p.customer_name || p.order_code || 'Pelanggan',
+            description: `Pembayaran ${p.payment_type?.toUpperCase() || ''} (${p.order_code || ''})`,
+            method: p.method || 'transfer',
+            subtotal: Number(p.amount || 0),
+            tax: 0,
+            total: Number(p.amount || 0),
+            status: p.payment_type === 'pelunasan' ? 'Lunas' : 'DP 50%',
+          }))
+        );
+      }
+    });
+  }, []);
 
   // Filters & Search
   const [customerSearch, setCustomerSearch] = useState('');
@@ -129,12 +173,32 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
     alert('Pesanan baru berhasil dicatat & masuk rekapitulasi omzet otomatis!');
   };
 
-  const handleUpdateOrderStatus = (orderId, newStatus) => {
+  const handleUpdateOrderStatus = async (orderId, newStatus) => {
+    const target = orders.find((o) => o.id === orderId);
+    const statusMap = {
+      Menunggu: 'menunggu_dp',
+      'Menunggu DP': 'menunggu_dp',
+      'Sedang Produksi': 'dalam_produksi',
+      'Fitting Workshop': 'dalam_produksi',
+      'Siap Kirim': 'siap_kirim',
+      Selesai: 'selesai',
+      Dibatalkan: 'dibatalkan',
+    };
+    const backendStatus = statusMap[newStatus];
+    if (getToken() && target?.backendId && backendStatus) {
+      try {
+        await adminApi.updateOrderStatus(target.backendId, { order_status: backendStatus });
+      } catch (err) {
+        alert(err.message || 'Gagal memperbarui status pesanan di server.');
+        return;
+      }
+    }
+
     setOrders((prev) =>
       prev.map((ord) => {
         if (ord.id === orderId) {
           let newProgress = ord.progress;
-          if (newStatus === 'Menunggu') newProgress = 20;
+          if (newStatus === 'Menunggu' || newStatus === 'Menunggu DP') newProgress = 20;
           if (newStatus === 'Sedang Produksi') newProgress = 50;
           if (newStatus === 'Fitting Workshop') newProgress = 80;
           if (newStatus === 'Siap Kirim') newProgress = 95;

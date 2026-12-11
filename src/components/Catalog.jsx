@@ -8,11 +8,11 @@ import {
   Music2,
 } from 'lucide-react';
 
-export default function Catalog({ onSelectProduct }) {
+export default function Catalog({ products = PRODUCTS, onSelectProduct }) {
   const [activeTab, setActiveTab] = useState('kostum'); // Default to 'kostum' so the newly uploaded costume collection is immediately showcased!
   const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredProducts = PRODUCTS.filter((item) => {
+  const filteredProducts = products.filter((item) => {
     const matchesTab = activeTab === 'all' ? true : item.category === activeTab;
     const matchesSearch =
       item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
