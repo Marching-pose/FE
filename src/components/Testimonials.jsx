@@ -11,7 +11,6 @@ import {
   X,
   Sparkles,
   ArrowRight,
-  ShieldCheck,
   Calendar,
 } from 'lucide-react';
 
@@ -37,13 +36,13 @@ export default function Testimonials() {
       <div className="w-full px-6 sm:px-10 md:px-14 lg:px-18 xl:px-24 2xl:px-28">
         
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-14 space-y-3">
+        <div className="text-center max-w-5xl mx-auto mb-14 space-y-3">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-3.5 py-1.5 rounded-full border border-amber-200/80 shadow-2xs">
             <Camera className="w-3.5 h-3.5 text-amber-600" />
             <span>Dokumentasi &amp; Ulasan Asli Konsumen</span>
           </div>
           
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight lg:whitespace-nowrap">
             Bukti Nyata Kepercayaan Sekolah &amp; Kontingen
           </h2>
           
@@ -52,13 +51,24 @@ export default function Testimonials() {
           </p>
         </div>
 
-        {/* Testimonials Grid with Real Photos */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-7 lg:gap-8">
-          {testimonials.map((item) => (
-            <div
-              key={item.id}
-              className="group bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between"
-            >
+        {/* Testimonials Marquee Track (Scrolling to Right) */}
+        <div className="relative -mx-6 sm:-mx-10 md:-mx-14 lg:-mx-18 xl:-mx-24 2xl:-mx-28 overflow-hidden py-3">
+          {/* Left & Right Blur/Fade Edge Overlays */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 sm:w-24 lg:w-32 bg-gradient-to-r from-slate-50 via-slate-50/75 to-transparent backdrop-blur-[2px]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 sm:w-24 lg:w-32 bg-gradient-to-l from-slate-50 via-slate-50/75 to-transparent backdrop-blur-[2px]"
+          />
+          <div className="animate-marquee-right flex w-max">
+            {[...testimonials, ...testimonials].map((item, idx) => (
+              <div
+                key={`${item.id}-${idx}`}
+                className="w-[310px] sm:w-[350px] lg:w-[380px] shrink-0 pr-6 lg:pr-8 flex"
+              >
+                <div className="w-full group bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col justify-between">
               <div>
                 {/* Photo Container */}
                 <div className="relative aspect-[16/11] overflow-hidden bg-slate-100 cursor-pointer"
@@ -106,18 +116,11 @@ export default function Testimonials() {
                 {/* Card Content Area */}
                 <div className="p-6">
                   
-                  {/* Rating & Verified Pill */}
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-1 text-amber-400">
-                      {[...Array(item.rating)].map((_, i) => (
-                        <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-                      <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                      Dokumentasi Riil
-                    </span>
+                  {/* Rating */}
+                  <div className="flex items-center gap-1 text-amber-400 mb-3">
+                    {[...Array(item.rating)].map((_, i) => (
+                      <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    ))}
                   </div>
 
                   {/* Quote Paragraph */}
@@ -150,9 +153,10 @@ export default function Testimonials() {
                   </p>
                 </div>
               </div>
-
+              </div>
             </div>
           ))}
+          </div>
         </div>
 
 

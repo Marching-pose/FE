@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageCircle, Calculator, CheckCircle2, AlertCircle } from 'lucide-react';
+import { MessageCircle, Calculator, CheckCircle2 } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 
 export default function CtaBanner({ onOpenWhatsAppModal, onOpenCalculatorModal }) {
@@ -26,11 +26,6 @@ export default function CtaBanner({ onOpenWhatsAppModal, onOpenCalculatorModal }
           
           {/* Left Column Content */}
           <div className="lg:col-span-8 space-y-4">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">
-              <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
-              SLOT TERBATAS UNTUK PERIODE AGUSTUS &amp; BULAN EVENT
-            </span>
-
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
               Jadwalkan Kebutuhan Parade &amp; Upacara Sekolah Anda Sekarang
             </h2>

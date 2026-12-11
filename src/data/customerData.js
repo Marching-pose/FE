@@ -55,4 +55,6 @@ export const CUSTOMER_PROFILE = {
   address:
     'Gedung Sekolah SMP Negeri 1 Sleman, Jl. Bhayangkara No. 12, Medari, Kec. Sleman, Kabupaten Sleman, Daerah Istimewa Yogyakarta 55514',
   deliveryNote: 'Bpk. Hendra Gunawan / Pos Satpam Utama SMPN 1 Sleman',
+  latitude: -7.6889,
+  longitude: 110.3422,
 };

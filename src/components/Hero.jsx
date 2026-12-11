@@ -1,6 +1,35 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { MessageCircle, BookOpen, Zap, Star, Sparkles } from 'lucide-react';
 import { STATS, WORKSHOP_INFO } from '../data/mockData';
+
+function CountUpStat({ value, duration = 900 }) {
+  const match = String(value).match(/^(\d+)(.*)$/);
+  const target = match ? Number(match[1]) : 0;
+  const suffix = match ? match[2] : '';
+  const [display, setDisplay] = useState(0);
+
+  useEffect(() => {
+    if (!target) return undefined;
+    let frameId;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      // Fast ease-out cubic
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(eased * target));
+      if (progress < 1) {
+        frameId = requestAnimationFrame(step);
+      }
+    };
+
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  }, [target, duration]);
+
+  return match ? `${display}${suffix}` : value;
+}
 
 export default function Hero({ onOpenWhatsAppModal, onSelectProduct }) {
   const openWhatsApp = () => {
@@ -45,7 +74,7 @@ export default function Hero({ onOpenWhatsAppModal, onSelectProduct }) {
           <div className="lg:col-span-7 xl:col-span-7 space-y-6">
             
             {/* Badges / Pill Tags */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="animate-hero-up flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-blue-200 border border-white/20 backdrop-blur-md">
                 <span className="text-amber-400">📍</span> PARTNER TERBAIK DI JOGJA &amp; JATENG
               </span>
@@ -55,17 +84,17 @@ export default function Hero({ onOpenWhatsAppModal, onSelectProduct }) {
             </div>
 
             {/* Main Headline */}
-            <h1 className="text-3xl sm:text-4xl md:text-5xl xl:text-6xl font-extrabold tracking-tight text-white leading-[1.15] drop-shadow-sm">
+            <h1 className="animate-hero-up-1 text-3xl sm:text-4xl md:text-5xl xl:text-6xl font-extrabold tracking-tight text-white leading-[1.15] drop-shadow-sm">
               Marching Pose Yogyakarta
             </h1>
 
             {/* Subtitle / Paragraph */}
-            <p className="text-slate-200 text-sm sm:text-base xl:text-lg leading-relaxed max-w-3xl drop-shadow-sm">
+            <p className="animate-hero-up-2 text-slate-200 text-sm sm:text-base xl:text-lg leading-relaxed max-w-3xl drop-shadow-sm">
               Pusat rental dan pengadaan alat musik marching band serta seragam/kostum karnaval parade terbaik se-Daerah Istimewa Yogyakarta. Melayani SD, SMP, SMA, Universitas, dan Instansi Kedinasan di Yogyakarta serta seluruh Indonesia dengan jaminan akurasi stem, kerapian busana, dan pelayanan resmi.
             </p>
 
             {/* CTAs */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
+            <div className="animate-hero-up-3 flex flex-wrap items-center gap-4 pt-2">
               <button
                 onClick={openWhatsApp}
                 className="inline-flex items-center gap-2.5 bg-[#996515] hover:bg-[#805310] active:bg-[#6b440b] text-white font-bold text-xs sm:text-sm uppercase tracking-wider px-6 py-3.5 rounded-xl shadow-xl shadow-amber-950/40 hover:-translate-y-0.5 transition-all duration-200"
@@ -84,12 +113,12 @@ export default function Hero({ onOpenWhatsAppModal, onSelectProduct }) {
             </div>
 
             {/* Live Stats Row */}
-            <div className="pt-6 border-t border-white/15">
+            <div className="animate-hero-up-3 pt-6 border-t border-white/15">
               <div className="grid grid-cols-3 gap-6 max-w-lg">
                 {STATS.map((stat, i) => (
                   <div key={i} className="space-y-0.5">
-                    <div className="text-2xl sm:text-3xl xl:text-4xl font-extrabold text-white tracking-tight drop-shadow-sm">
-                      {stat.number}
+                    <div className="text-2xl sm:text-3xl xl:text-4xl font-extrabold text-white tracking-tight tabular-nums drop-shadow-sm">
+                      <CountUpStat value={stat.number} />
                     </div>
                     <div className="text-xs sm:text-sm text-slate-300 font-medium leading-snug">
                       {stat.label}

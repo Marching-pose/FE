@@ -343,6 +343,51 @@ export const TESTIMONIALS = [
     verified: true,
     eventDate: 'Oktober 2024'
   },
+  {
+    id: 4,
+    name: 'Ibu Ratna Sari, S.Pd',
+    role: 'Pembina Ekstrakurikuler & Koordinator Parade',
+    school: 'Kontingen Parade FYBI (Federasi Youth Band Indonesia)',
+    avatarText: 'RS',
+    avatarBg: 'bg-[#b91c1c]',
+    rating: 5,
+    tag: 'Parade Jalanan & Kirab',
+    image: '/testimonials/testi-parade-fybi.jpg',
+    imageCaption: 'Barisan pasukan merah-hitam emas & mayoret saat tampil di parade jalanan FYBI',
+    quote: 'Seragam merah hitam beraksen emas dan topi shako bulu kuning terlihat sangat gagah di jalanan parade. Jahitan rapi, ukuran pas untuk seluruh pasukan dan mayoret, benar-benar memukau penonton!',
+    verified: true,
+    eventDate: 'November 2024'
+  },
+  {
+    id: 5,
+    name: 'Bpk. Ahmad Fauzi',
+    role: 'Pelatih & Official Kontingen Cilik',
+    school: 'Kontingen Drumband Cilik Kejuaraan KORMI / IDCA',
+    avatarText: 'AF',
+    avatarBg: 'bg-[#1d4ed8]',
+    rating: 5,
+    tag: 'Kejuaraan Drumband Cilik',
+    image: '/testimonials/testi-arena-biru.jpg',
+    imageCaption: 'Penampilan tim drumband cilik berseragam biru-putih lengkap di arena kejuaraan indoor',
+    quote: 'Setelan seragam biru putih dan instrumen drumband anak sangat ringan, ergonomis, dan suaranya mantap di arena GOR. Anak-anak tampil percaya diri dan kompak dari awal sampai akhir!',
+    verified: true,
+    eventDate: 'Desember 2024'
+  },
+  {
+    id: 6,
+    name: 'Ibu Nurul Hidayah, S.Pd.AUD',
+    role: 'Kepala Sekolah TK Annur',
+    school: 'Kontingen TK Annur Yogyakarta',
+    avatarText: 'NH',
+    avatarBg: 'bg-[#047857]',
+    rating: 5,
+    tag: 'Pentas & Karnaval TK',
+    image: '/testimonials/testi-tk-annur.jpg',
+    imageCaption: 'Dokumentasi lengkap kontingen TK Annur dengan seragam hijau-oranye, mayoret & penari adat',
+    quote: 'Mulai dari kostum pasukan hijau-oranye, mayoret putih-merah, sampai kostum penari adat semuanya lengkap dan nyaman dipakai anak TK. Pelayanan Ibu Nur sangat sabar dan membantu!',
+    verified: true,
+    eventDate: 'Januari 2025'
+  },
 ];
 
 export const WORKSHOP_INFO = {

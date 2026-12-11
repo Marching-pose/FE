@@ -5,27 +5,34 @@ import {
   Check,
   ChevronRight,
   Clock,
+  CreditCard,
   FileText,
   Package,
   Repeat2,
   Search,
   ShieldCheck,
+  XCircle,
 } from 'lucide-react';
 import { CUSTOMER_ORDERS } from '../data/customerData';
+import PaymentSimulationModal from './PaymentSimulationModal';
 import RepeatOrder from './RepeatOrder';
 
-const FILTERS = ['Semua Transaksi', 'Sewa', 'Pembelian', 'Sedang Diproses'];
+const FILTERS = ['Semua Transaksi', 'Menunggu Pembayaran', 'Sewa', 'Pembelian', 'Sedang Diproses'];
 
 const formatRupiah = (amount) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
 
-export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }) {
+export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder, onPayOrder }) {
   const [activeFilter, setActiveFilter] = useState(FILTERS[0]);
   const [search, setSearch] = useState('');
+  const [payingOrder, setPayingOrder] = useState(null);
 
   const completedCount = orders.filter((order) => order.statusType === 'complete').length;
   const inProgressCount = orders.filter(
-    (order) => order.statusType === 'progress' || order.statusType === 'pending'
+    (order) =>
+      order.statusType === 'progress' ||
+      order.statusType === 'pending' ||
+      order.statusType === 'approved_unpaid'
   ).length;
   const totalUnitsCount = orders.reduce(
     (sum, order) => sum + (Number.isFinite(order.itemsCount) ? order.itemsCount : 0),
@@ -37,9 +44,11 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
       orders.filter((order) => {
         const matchesFilter =
           activeFilter === 'Semua Transaksi' ||
-          (activeFilter === 'Sedang Diproses'
-            ? order.statusType === 'progress' || order.statusType === 'pending'
-            : order.category === activeFilter);
+          (activeFilter === 'Menunggu Pembayaran'
+            ? order.statusType === 'approved_unpaid'
+            : activeFilter === 'Sedang Diproses'
+              ? order.statusType === 'progress' || order.statusType === 'pending' || order.statusType === 'approved_unpaid'
+              : order.category === activeFilter);
         const searchableText = `${order.id} ${order.title} ${order.school}`.toLowerCase();
         return matchesFilter && searchableText.includes(search.toLowerCase());
       }),
@@ -48,40 +57,40 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <section className="rounded-2xl border border-navy-700 border-b-4 border-b-[#996515] bg-navy-900 p-4 text-white shadow-md sm:p-5">
         <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
           <div>
-            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-700">
+            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-300">
               Portal Pelanggan / Riwayat & Repeat Order
             </p>
-            <h2 className="mt-1 text-lg font-black tracking-tight text-navy-900 sm:text-xl">
+            <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">
               Riwayat Pesanan &amp; Repeat Order
             </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
               Lihat transaksi sekolah dan pesan kembali perlengkapan marching band dengan lebih praktis.
             </p>
           </div>
-          <label className="flex w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 xl:max-w-xs">
-            <Search className="h-4 w-4 text-slate-400" />
+          <label className="flex w-full items-center gap-2 rounded-xl border border-navy-700 bg-navy-800 px-3 py-2.5 xl:max-w-xs">
+            <Search className="h-4 w-4 text-gold-300" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Cari nomor pesanan..."
-              className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
+              className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-400"
             />
           </label>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {[
-            ['Total Transaksi', `${orders.length} transaksi`],
-            ['Pesanan Selesai', `${completedCount} pesanan`],
-            ['Sedang Diproses', `${inProgressCount} pesanan`],
-            ['Item Terdata', `${totalUnitsCount} unit`],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-slate-100 bg-[#f8faff] p-3">
-              <p className="text-[9px] font-bold text-slate-400">{label}</p>
-              <p className="mt-1 text-sm font-extrabold text-navy-900">{value}</p>
+            ['Total Transaksi', `${orders.length} transaksi`, 'border-navy-700 bg-navy-800 text-white', 'text-slate-300'],
+            ['Pesanan Selesai', `${completedCount} pesanan`, 'border-emerald-200 bg-emerald-50 text-emerald-950', 'text-emerald-700'],
+            ['Sedang Diproses', `${inProgressCount} pesanan`, 'border-gold-200 bg-gold-50 text-navy-900', 'text-[#996515]'],
+            ['Item Terdata', `${totalUnitsCount} unit`, 'border-slate-200 bg-slate-100 text-navy-900', 'text-slate-600'],
+          ].map(([label, value, cardTone, labelTone]) => (
+            <div key={label} className={`rounded-xl border p-3 ${cardTone}`}>
+              <p className={`text-[9px] font-bold ${labelTone}`}>{label}</p>
+              <p className="mt-1 text-sm font-extrabold">{value}</p>
             </div>
           ))}
         </div>
@@ -123,12 +132,18 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
                     className={`rounded-full px-2.5 py-1 text-[9px] font-extrabold ${
                       order.statusType === 'complete'
                         ? 'bg-emerald-50 text-emerald-700'
-                        : order.statusType === 'pending'
-                          ? 'border border-amber-200 bg-amber-50 text-amber-800'
-                          : 'bg-amber-50 text-amber-700'
+                        : order.statusType === 'approved_unpaid'
+                          ? 'border border-blue-200 bg-blue-50 text-blue-800'
+                          : order.statusType === 'rejected'
+                            ? 'border border-rose-200 bg-rose-50 text-rose-700'
+                            : order.statusType === 'pending'
+                              ? 'border border-amber-200 bg-amber-50 text-amber-800'
+                              : 'bg-amber-50 text-amber-700'
                     }`}
                   >
                     {order.statusType === 'complete' && <Check className="mr-1 inline h-3 w-3" />}
+                    {order.statusType === 'approved_unpaid' && <CreditCard className="mr-1 inline h-3 w-3" />}
+                    {order.statusType === 'rejected' && <XCircle className="mr-1 inline h-3 w-3" />}
                     {order.statusType === 'pending' && <Clock className="mr-1 inline h-3 w-3" />}
                     {order.status}
                   </span>
@@ -169,22 +184,37 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
                         </p>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => (order.canRepeat ? onRepeatOrder?.(order) : undefined)}
-                      disabled={!order.canRepeat}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-[9px] font-bold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
-                    >
-                      {order.canRepeat ? <Repeat2 className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
-                      {order.canRepeat ? 'Pesan Ulang' : 'Lihat Progres'}
-                      {order.canRepeat && <ArrowUpRight className="h-3 w-3" />}
-                    </button>
+                    {order.statusType === 'approved_unpaid' ? (
+                      <button
+                        type="button"
+                        onClick={() => setPayingOrder(order)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#996515] px-3 py-2 text-[9px] font-extrabold text-white shadow-sm transition hover:bg-[#805310]"
+                      >
+                        <CreditCard className="h-3 w-3" />
+                        Bayar Sekarang
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => (order.canRepeat ? onRepeatOrder?.(order) : undefined)}
+                        disabled={!order.canRepeat}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-navy-900 px-3 py-2 text-[9px] font-bold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                      >
+                        {order.canRepeat ? <Repeat2 className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
+                        {order.canRepeat ? 'Pesan Ulang' : 'Lihat Progres'}
+                        {order.canRepeat && <ArrowUpRight className="h-3 w-3" />}
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2">
                   <p className="flex items-center gap-1.5 text-[9px] text-slate-500">
                     <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                    Dokumen transaksi dan layanan tersedia untuk sekolah
+                    {order.isPaid
+                      ? `Terbayar via ${order.paymentMethod}${order.paymentReference ? ` • Ref: ${order.paymentReference}` : ''}`
+                      : order.statusType === 'approved_unpaid'
+                        ? 'Pesanan disetujui Admin. Silakan lakukan pembayaran melalui tombol Bayar Sekarang.'
+                        : 'Dokumen transaksi dan layanan tersedia untuk sekolah'}
                   </p>
                   <button type="button" className="inline-flex items-center gap-1 text-[9px] font-bold text-navy-800 hover:text-gold-700">
                     Detail <ChevronRight className="h-3 w-3" />
@@ -209,6 +239,15 @@ export default function OrderHistory({ orders = CUSTOMER_ORDERS, onRepeatOrder }
 
         <RepeatOrder orders={orders} onRepeatOrder={onRepeatOrder} />
       </div>
+
+      <PaymentSimulationModal
+        order={payingOrder}
+        isOpen={Boolean(payingOrder)}
+        onClose={() => setPayingOrder(null)}
+        onConfirmPayment={(orderId, paymentData) => {
+          onPayOrder?.(orderId, paymentData);
+        }}
+      />
     </div>
   );
 }
