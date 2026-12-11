@@ -256,4 +256,107 @@
   animation: rhythmPulse 1.4s ease-in-out infinite;
 }
 
+@keyframes paymentPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes paymentRingPulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes paymentCircleDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes paymentCheckDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-payment-pop {
+  animation: paymentPop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-payment-ring {
+  animation: paymentRingPulse 1.2s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
+}
+
+.animate-payment-circle {
+  stroke-dasharray: 166;
+  stroke-dashoffset: 166;
+  animation: paymentCircleDraw 0.55s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.animate-payment-check {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: paymentCheckDraw 0.38s cubic-bezier(0.65, 0, 0.45, 1) 0.38s forwards;
+}
+
+@keyframes heroSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-hero-up {
+  animation: heroSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-hero-up-1 {
+  animation: heroSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.animate-hero-up-2 {
+  animation: heroSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
+.animate-hero-up-3 {
+  animation: heroSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+}
+
+@keyframes marqueeRight {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-marquee-right {
+  animation: marqueeRight 42s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-right:hover {
+  animation-play-state: paused;
+}
+
 

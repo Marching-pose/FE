@@ -111,7 +111,7 @@ export default function OrderTrackingPage() {
             <span className="text-gold-700">75% PRODUKSI</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-gradient-to-r from-navy-800 via-blue-700 to-gold-500" style={{ width: `${progress}%` }} />
+            <div className="h-full rounded-full bg-[#996515]" style={{ width: `${progress}%` }} />
           </div>
         </div>
         <div className="customer-status-progress mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">

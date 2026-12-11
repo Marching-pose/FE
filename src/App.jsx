@@ -56,7 +56,7 @@ export default function App() {
     if (view === 'login') window.location.hash = '#login';
     else if (view === 'register') window.location.hash = '#register';
     else if (view === 'admin-login') window.location.hash = '#admin';
-    else if (view === 'customer') window.location.hash = '#customer/history';
+    else if (view === 'customer') window.location.hash = '#customer/marketplace';
     else {
       window.location.hash = '#';
       window.scrollTo({ top: 0, behavior: 'smooth' });

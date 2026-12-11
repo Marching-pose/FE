@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   LogOut,
@@ -29,21 +29,42 @@ import {
 } from 'lucide-react';
 import {
   MONTHLY_SALES_DATA,
-  INCOMING_NOTIFICATIONS,
   CUSTOMER_PROFILES,
-  INITIAL_ORDERS,
-  SALES_TRANSACTIONS,
 } from '../data/adminData';
+import {
+  ORDERS_UPDATED_EVENT,
+  approveSharedOrder,
+  getAdminNotifications,
+  getAdminOrders,
+  getAdminTransactions,
+  rejectSharedOrder,
+  updateSharedOrderStatus,
+} from '../data/orderStore';
 import { WORKSHOP_INFO } from '../data/mockData';
 
 export default function AdminDashboard({ onNavigate, onLockPanel }) {
   const [activeTab, setActiveTab] = useState('ringkasan'); // 'ringkasan' | 'pelanggan' | 'pesanan' | 'rekapitulasi'
   
   // Data States
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
+  const [orders, setOrders] = useState(getAdminOrders);
   const [customers, setCustomers] = useState(CUSTOMER_PROFILES);
-  const [transactions, setTransactions] = useState(SALES_TRANSACTIONS);
-  const [notifications, setNotifications] = useState(INCOMING_NOTIFICATIONS);
+  const [transactions, setTransactions] = useState(getAdminTransactions);
+  const [notifications, setNotifications] = useState(getAdminNotifications);
+  const [priceDrafts, setPriceDrafts] = useState({});
+
+  useEffect(() => {
+    const syncStore = () => {
+      setOrders(getAdminOrders());
+      setTransactions(getAdminTransactions());
+      setNotifications(getAdminNotifications());
+    };
+    window.addEventListener(ORDERS_UPDATED_EVENT, syncStore);
+    window.addEventListener('storage', syncStore);
+    return () => {
+      window.removeEventListener(ORDERS_UPDATED_EVENT, syncStore);
+      window.removeEventListener('storage', syncStore);
+    };
+  }, []);
 
   // Filters & Search
   const [customerSearch, setCustomerSearch] = useState('');
@@ -77,7 +98,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
 
   // Calculations for Automated Sales Reports
   const totalOmzetTahunan = transactions.reduce((acc, curr) => acc + curr.total, 0);
-  const totalPesananAktif = orders.filter((o) => o.status !== 'Selesai').length;
+  const totalPesananAktif = orders.filter((o) => o.status !== 'Selesai' && o.status !== 'Ditolak').length;
+  const pendingApprovalCount = orders.filter((o) => o.status === 'Menunggu Persetujuan').length;
   const unreadNotifsCount = notifications.filter((n) => n.unread).length;
 
   // Add New Order Handler
@@ -130,6 +152,13 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   };
 
   const handleUpdateOrderStatus = (orderId, newStatus) => {
+    const target = orders.find((ord) => ord.id === orderId);
+    if (target?.isCustomerOrder) {
+      updateSharedOrderStatus(orderId, newStatus);
+      setOrders(getAdminOrders());
+      return;
+    }
+
     setOrders((prev) =>
       prev.map((ord) => {
         if (ord.id === orderId) {
@@ -144,6 +173,22 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
         return ord;
       })
     );
+  };
+
+  const handleApproveCustomerOrder = (ord) => {
+    const draftValue = priceDrafts[ord.id];
+    const finalPriceToUse = draftValue !== undefined ? Number(draftValue) : Number(ord.finalPrice || 0);
+    if (!finalPriceToUse || finalPriceToUse <= 0) {
+      alert('Mohon masukkan nominal harga final (> 0) sebelum menyetujui pesanan.');
+      return;
+    }
+    approveSharedOrder(ord.id, finalPriceToUse);
+    setOrders(getAdminOrders());
+  };
+
+  const handleRejectCustomerOrder = (ord) => {
+    rejectSharedOrder(ord.id, 'Pesanan ditolak oleh Admin Workshop.');
+    setOrders(getAdminOrders());
   };
 
   const filteredOrders = orders.filter((o) => {
@@ -165,7 +210,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   });
 
   return (
-    <div className="min-h-screen bg-[#f8fafd] flex flex-col font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900">
+    <div className="min-h-screen bg-[#f6f8fb] flex flex-col font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900">
       
       {/* 1. TOP NAVBAR */}
       <header className="sticky top-0 z-30 py-3.5 px-6 sm:px-10 md:px-14 flex items-center justify-between border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
@@ -210,7 +255,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
 
       {/* 2. HEADER BANNER UTAMA */}
       <div className="w-full px-6 sm:px-10 md:px-14 pt-6 pb-2">
-        <div className="w-full bg-gradient-to-r from-[#0f2744] via-[#16365c] to-[#1f4a7d] text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="w-full bg-[#071527] text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6 border-b-4 border-[#996515]">
           
           {/* Subtle Background Glow */}
           <div className="absolute -top-16 -right-16 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -284,6 +329,11 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
           >
             <Package className="w-4 h-4 text-amber-600" />
             <span>3. Pencatatan &amp; Manajemen Pesanan</span>
+            {pendingApprovalCount > 0 && (
+              <span className="ml-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                {pendingApprovalCount} Baru
+              </span>
+            )}
           </button>
 
           <button
@@ -415,8 +465,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                             style={{ height: `${heightPercent}%` }}
                             className={`w-full rounded-t-lg transition-all duration-500 ${
                               isPeak
-                                ? 'bg-gradient-to-t from-amber-600 to-amber-400 shadow-md group-hover:brightness-110'
-                                : 'bg-gradient-to-t from-slate-200 to-blue-200 hover:from-blue-400 hover:to-blue-500'
+                                ? 'bg-[#996515] shadow-md group-hover:bg-[#805310]'
+                                : 'bg-[#234f8a] group-hover:bg-[#193963]'
                             }`}
                           ></div>
 
@@ -432,7 +482,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
 
                 <div className="flex items-center justify-between text-xs text-slate-500 pt-3 border-t border-slate-100">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-sm bg-gradient-to-r from-amber-500 to-amber-400"></span>
+                    <span className="w-3 h-3 rounded-sm bg-[#996515]"></span>
                     Bulan Event Karnaval Tertinggi
                   </span>
                   <span>Rata-rata Omzet: <strong>Rp 23.400.000 / Bulan</strong></span>
@@ -538,7 +588,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                       <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                         <div
                           style={{ width: `${ord.progress}%` }}
-                          className="h-full bg-amber-500 rounded-full"
+                          className="h-full bg-[#996515] rounded-full"
                         ></div>
                       </div>
                     </div>
@@ -716,7 +766,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
 
               <button
                 onClick={() => setIsOrderModalOpen(true)}
-                className="px-5 py-2.5 bg-gradient-to-r from-[#996515] to-[#c59a15] hover:brightness-110 text-white text-xs sm:text-sm font-bold uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2"
+                className="px-5 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs sm:text-sm font-bold uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>+ Catat Pesanan Baru / SPK</span>
@@ -737,7 +787,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               </div>
 
               <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-                {['semua', 'Menunggu', 'Sedang Produksi', 'Fitting Workshop', 'Siap Kirim', 'Selesai'].map((st) => (
+                {['semua', 'Menunggu Persetujuan', 'Menunggu Pembayaran', 'Menunggu', 'Sedang Produksi', 'Fitting Workshop', 'Siap Kirim', 'Selesai'].map((st) => (
                   <button
                     key={st}
                     onClick={() => setOrderStatusFilter(st)}
@@ -758,39 +808,88 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               {filteredOrders.map((ord) => (
                 <div
                   key={ord.id}
-                  className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm hover:border-amber-400 transition-all space-y-4"
+                  className={`bg-white p-5 sm:p-6 rounded-3xl border shadow-sm hover:border-amber-400 transition-all space-y-4 ${
+                    ord.status === 'Menunggu Persetujuan'
+                      ? 'border-amber-400 ring-2 ring-amber-100'
+                      : 'border-slate-200'
+                  }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <span className="font-mono text-xs font-bold text-blue-900 bg-blue-50 px-2.5 py-1 rounded border border-blue-200">
                         {ord.spkNumber}
                       </span>
+                      {ord.isCustomerOrder && (
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                          Pesanan Pelanggan
+                        </span>
+                      )}
                       <h3 className="text-base font-extrabold text-slate-900">
                         {ord.customerName}
                       </h3>
                       <span className="text-xs text-slate-400">&bull; Event: {ord.eventDate}</span>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 block uppercase">Harga Final Disepakati</span>
-                        <strong className="text-base font-black text-amber-900">
-                          {formatRupiah(ord.finalPrice)}
-                        </strong>
-                      </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {ord.status === 'Menunggu Persetujuan' ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase">Harga Final (Rp):</span>
+                            <input
+                              type="number"
+                              min="0"
+                              value={priceDrafts[ord.id] !== undefined ? priceDrafts[ord.id] : ord.finalPrice || ''}
+                              onChange={(e) =>
+                                setPriceDrafts((prev) => ({ ...prev, [ord.id]: e.target.value }))
+                              }
+                              placeholder="Masukkan harga"
+                              className="w-36 px-2.5 py-1.5 text-xs font-bold border border-amber-300 rounded-xl bg-amber-50/50 text-slate-900 outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveCustomerOrder(ord)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition"
+                          >
+                            <Check className="w-3.5 h-3.5" /> Setujui Pesanan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectCustomerOrder(ord)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
+                          >
+                            Tolak
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-right">
+                            <span className="text-[10px] text-slate-400 block uppercase">Harga Final Disepakati</span>
+                            <strong className="text-base font-black text-amber-900">
+                              {formatRupiah(ord.finalPrice)}
+                            </strong>
+                          </div>
 
-                      {/* Dropdown status update */}
-                      <select
-                        value={ord.status}
-                        onChange={(e) => handleUpdateOrderStatus(ord.id, e.target.value)}
-                        className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
-                      >
-                        <option value="Menunggu">Menunggu</option>
-                        <option value="Sedang Produksi">Sedang Produksi</option>
-                        <option value="Fitting Workshop">Fitting Workshop</option>
-                        <option value="Siap Kirim">Siap Kirim</option>
-                        <option value="Selesai">Selesai</option>
-                      </select>
+                          {/* Dropdown status update */}
+                          <select
+                            value={ord.status}
+                            onChange={(e) => handleUpdateOrderStatus(ord.id, e.target.value)}
+                            className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                          >
+                            {ord.isCustomerOrder && (
+                              <>
+                                <option value="Menunggu Persetujuan">Menunggu Persetujuan</option>
+                                <option value="Menunggu Pembayaran">Menunggu Pembayaran</option>
+                              </>
+                            )}
+                            <option value="Menunggu">Menunggu</option>
+                            <option value="Sedang Produksi">Sedang Produksi</option>
+                            <option value="Fitting Workshop">Fitting Workshop</option>
+                            <option value="Siap Kirim">Siap Kirim</option>
+                            <option value="Selesai">Selesai</option>
+                          </select>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -832,7 +931,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                     <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
                       <div
                         style={{ width: `${ord.progress}%` }}
-                        className="h-full bg-gradient-to-r from-amber-500 to-amber-600 rounded-full"
+                        className="h-full bg-[#996515] rounded-full"
                       ></div>
                     </div>
                     <span className="text-xs font-bold text-slate-600">{ord.progress}% Rampung</span>

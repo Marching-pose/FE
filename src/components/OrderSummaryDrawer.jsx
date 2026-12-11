@@ -386,12 +386,12 @@ export default function OrderSummaryDrawer({
                     {orderType === 'sewa' ? formatRupiah(rentalTotal) : 'Konfirmasi'}
                   </strong>
                 </div>
-                {orderType === 'sewa' && (
+                {orderType === 'sewa' && paymentPlan === 'dp' && (
                   <div className="flex items-center justify-between border-t border-slate-200/70 pt-1.5 text-[9px]">
-                    <span className={paymentPlan === 'dp' ? 'font-bold text-amber-800' : 'font-semibold text-slate-500'}>
+                    <span className="font-bold text-amber-800">
                       Biaya DP (50%)
                     </span>
-                    <strong className={`text-xs font-black ${paymentPlan === 'dp' ? 'text-[#996515]' : 'text-slate-600'}`}>
+                    <strong className="text-xs font-black text-[#996515]">
                       {formatRupiah(dpAmount)}
                     </strong>
                   </div>

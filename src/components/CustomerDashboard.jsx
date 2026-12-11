@@ -14,7 +14,13 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { CUSTOMER_ORDERS, CUSTOMER_PROFILE } from '../data/customerData';
+import { CUSTOMER_PROFILE } from '../data/customerData';
+import {
+  ORDERS_UPDATED_EVENT,
+  completeSimulatedPayment,
+  createSharedOrder,
+  getCustomerOrders,
+} from '../data/orderStore';
 import { PRODUCTS } from '../data/mockData';
 import { CUSTOMER_MARKETPLACE_PRODUCTS } from '../data/customerMarketplaceProducts';
 import CustomerMarketplace from './CustomerMarketplace';
@@ -34,7 +40,7 @@ const CUSTOMER_NAVIGATION = [
 
 const getPageFromHash = () => {
   const pageId = window.location.hash.split('/')[1];
-  return CUSTOMER_NAVIGATION.some((page) => page.id === pageId) ? pageId : 'history';
+  return CUSTOMER_NAVIGATION.some((page) => page.id === pageId) ? pageId : 'marketplace';
 };
 
 export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogout }) {
@@ -49,10 +55,14 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
   });
   const [deliveryAddress, setDeliveryAddress] = useState(profile.address);
   const [cart, setCart] = useState([]);
-  const [orders, setOrders] = useState(CUSTOMER_ORDERS);
+  const [orders, setOrders] = useState(getCustomerOrders);
   const [isOrderSummaryOpen, setIsOrderSummaryOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const activeNavIndex = Math.max(
+    0,
+    CUSTOMER_NAVIGATION.findIndex((item) => item.id === activePage)
+  );
 
   const cartItems = cart
     .map((item) => ({
@@ -87,6 +97,16 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
     setCart((items) => items.filter((item) => item.id !== productId));
   };
 
+  useEffect(() => {
+    const refreshOrders = () => setOrders(getCustomerOrders());
+    window.addEventListener(ORDERS_UPDATED_EVENT, refreshOrders);
+    window.addEventListener('storage', refreshOrders);
+    return () => {
+      window.removeEventListener(ORDERS_UPDATED_EVENT, refreshOrders);
+      window.removeEventListener('storage', refreshOrders);
+    };
+  }, []);
+
   const handleCreateOrder = ({
     cartItems: orderedItems,
     itemCount: totalUnits,
@@ -99,52 +119,32 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
     rentalTotal,
     dpAmount,
   }) => {
-    const firstItem = orderedItems[0]?.product;
-    const extraCount = orderedItems.length - 1;
-    const orderTitle = extraCount > 0
-      ? `${firstItem?.title || 'Pesanan'} (+${extraCount} produk lainnya)`
-      : firstItem?.title || 'Pesanan Baru';
-    const itemSummary = orderedItems
-      .map(({ product, quantity }) => `${product.title} (${quantity} ${product.priceUnit})`)
-      .join(', ');
-    const paymentSchemeLabel = paymentPlan === 'dp' ? 'DP 50%' : 'Pelunasan (Full)';
-    const formattedDate = eventDate
-      ? new Date(`${eventDate}T00:00:00`).toLocaleDateString('id-ID', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })
-      : new Date().toLocaleDateString('id-ID', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        });
-
-    const newOrder = {
-      id: `HRM-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`,
-      date: formattedDate,
-      school: profile.school,
-      status: 'Menunggu Persetujuan Admin',
-      statusType: 'pending',
-      category: orderType === 'sewa' ? 'Sewa' : 'Pembelian',
-      title: orderTitle,
-      description: `${itemSummary}. Skema: ${paymentSchemeLabel} via ${paymentMethod}${
-        orderType === 'sewa' ? ` (${duration} hari)` : ''
-      }.${notes ? ` Catatan: ${notes}` : ''}`,
-      image: firstItem?.image || '/costumes/seragam-pasukan-drumband.jpg',
-      total: orderType === 'sewa' ? rentalTotal : 0,
-      dpAmount: orderType === 'sewa' ? dpAmount : 0,
+    createSharedOrder({
+      cartItems: orderedItems,
+      itemCount: totalUnits,
+      orderType,
       paymentPlan,
       paymentMethod,
-      items: `${totalUnits} unit`,
-      canRepeat: false,
-    };
+      duration,
+      eventDate,
+      notes,
+      rentalTotal,
+      dpAmount,
+      profile,
+      deliveryAddress,
+    });
 
-    setOrders((prev) => [newOrder, ...prev]);
+    setOrders(getCustomerOrders());
     setCart([]);
     setIsOrderSummaryOpen(false);
     navigateToPage('history');
-    showNotice('Pesanan dikonfirmasi via WhatsApp & masuk riwayat (Menunggu Persetujuan Admin).');
+    showNotice('Pesanan dikonfirmasi via WhatsApp, masuk riwayat & diteruskan ke Admin.');
+  };
+
+  const handlePayOrder = (orderId, paymentData) => {
+    completeSimulatedPayment(orderId, paymentData);
+    setOrders(getCustomerOrders());
+    showNotice(`Pembayaran simulasi via ${paymentData.paymentMethod} berhasil! Pesanan masuk tahap produksi.`);
   };
 
   useEffect(() => {
@@ -212,15 +212,16 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
       <OrderHistory
         orders={orders}
         onRepeatOrder={() => showNotice('Pesanan ulang siap dikonsultasikan dengan tim kami.')}
+        onPayOrder={handlePayOrder}
       />
     );
   };
 
   return (
-    <div className="customer-dashboard min-h-screen bg-[#f5f7fb] font-sans text-slate-800">
+    <div className="customer-dashboard min-h-screen bg-[#f6f8fb] font-sans text-slate-800">
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-slate-200 bg-white py-5 transition-all duration-300 lg:flex ${
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-navy-700 bg-navy-900 py-5 text-white transition-all duration-300 lg:flex ${
           isSidebarOpen ? 'w-64 px-4' : 'w-20 px-3'
         }`}
       >
@@ -229,7 +230,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
           onClick={() => setIsSidebarOpen((open) => !open)}
           aria-label={isSidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
           title={isSidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
-          className="absolute -right-3 top-6 z-40 flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-navy-900"
+          className="absolute -right-3 top-6 z-40 flex h-6 w-6 items-center justify-center rounded-full border border-gold-400 bg-gold-400 text-navy-900 shadow-sm transition hover:bg-gold-300"
         >
           {isSidebarOpen ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         </button>
@@ -238,11 +239,11 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
           href="#"
           className={`mb-8 flex items-center gap-3 ${isSidebarOpen ? 'px-2' : 'justify-center px-0'}`}
         >
-          <img src="/logo.jpg" alt="Marching Pose" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
+          <img src="/logo.jpg" alt="Marching Pose" className="h-10 w-10 shrink-0 rounded-xl border-2 border-gold-400 object-cover" />
           {isSidebarOpen && (
             <span className="min-w-0">
-              <strong className="block truncate text-sm font-extrabold text-navy-900">Marching Pose</strong>
-              <small className="block text-[10px] font-bold uppercase leading-tight tracking-wider text-gold-700">
+              <strong className="block truncate text-sm font-extrabold text-white">Marching Pose</strong>
+              <small className="block text-[10px] font-bold uppercase leading-tight tracking-wider text-gold-300">
                 Drumband &amp; Kostum
                 <span className="block">Yogyakarta</span>
               </small>
@@ -255,19 +256,24 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
             Menu pelanggan
           </p>
         )}
-        <nav className="space-y-1">
+        <nav className="relative flex flex-col gap-1.5">
+          <span
+            aria-hidden="true"
+            style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
+            className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          />
           {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon, badge }) => (
             <button
               key={id}
               type="button"
               title={!isSidebarOpen ? label : undefined}
               onClick={() => navigateToPage(id)}
-              className={`flex w-full items-center rounded-xl py-2.5 text-left text-xs font-bold transition ${
+              className={`relative z-10 flex h-10 w-full items-center rounded-xl text-left text-xs font-bold transition-colors duration-200 ${
                 isSidebarOpen ? 'gap-2.5 px-3' : 'justify-center px-0'
               } ${
                 activePage === id
-                  ? 'bg-navy-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-navy-900'
+                  ? 'text-white'
+                  : 'text-slate-200 hover:bg-navy-800/70 hover:text-white'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -277,7 +283,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                   {badge && (
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[8px] font-extrabold ${
-                        activePage === id ? 'bg-amber-300 text-navy-900' : 'bg-amber-100 text-amber-800'
+                        activePage === id ? 'bg-navy-900 text-gold-300' : 'bg-gold-500/20 text-gold-300'
                       }`}
                     >
                       {badge}
@@ -291,20 +297,20 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
 
         <div className="mt-auto pt-4">
           <div
-            className={`flex items-center rounded-2xl border border-slate-200/70 bg-slate-50/90 ${
+            className={`flex items-center rounded-2xl border border-navy-700 bg-navy-800 ${
               isSidebarOpen ? 'gap-3 p-3' : 'flex-col gap-2 p-2'
             }`}
           >
             <div
               title={!isSidebarOpen ? `${profile.contactName} (${profile.school})` : undefined}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy-900/10 text-sm font-extrabold text-navy-900"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900"
             >
               {(profile.contactName || profile.school).slice(0, 1).toUpperCase()}
             </div>
             {isSidebarOpen && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-extrabold text-slate-900">{profile.contactName}</p>
-                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-500">{profile.school}</p>
+                <p className="truncate text-xs font-extrabold text-white">{profile.contactName}</p>
+                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.school}</p>
               </div>
             )}
             {onLogout && (
@@ -313,7 +319,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                 onClick={() => setShowLogoutConfirm(true)}
                 aria-label="Keluar Akun"
                 title="Keluar Akun"
-                className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-300"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -331,13 +337,13 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
             if (event.target === event.currentTarget) setIsMobileSidebarOpen(false);
           }}
         >
-          <aside className="flex h-full w-64 flex-col border-r border-slate-200 bg-white px-4 py-5 shadow-2xl">
+          <aside className="flex h-full w-64 flex-col border-r border-navy-700 bg-navy-900 px-4 py-5 text-white shadow-2xl">
             <div className="mb-6 flex items-center justify-between px-1">
               <a href="#" className="flex items-center gap-2.5">
-                <img src="/logo.jpg" alt="Marching Pose" className="h-9 w-9 rounded-xl object-cover" />
+                <img src="/logo.jpg" alt="Marching Pose" className="h-9 w-9 rounded-xl border-2 border-gold-400 object-cover" />
                 <span>
-                  <strong className="block text-sm font-extrabold text-navy-900">Marching Pose</strong>
-                  <small className="block text-[9px] font-bold uppercase leading-tight tracking-wider text-gold-700">
+                  <strong className="block text-sm font-extrabold text-white">Marching Pose</strong>
+                  <small className="block text-[9px] font-bold uppercase leading-tight tracking-wider text-gold-300">
                     Drumband &amp; Kostum
                     <span className="block">Yogyakarta</span>
                   </small>
@@ -347,7 +353,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                 type="button"
                 aria-label="Tutup menu"
                 onClick={() => setIsMobileSidebarOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-1.5 text-slate-300 hover:bg-navy-800 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -356,7 +362,12 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
             <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
               Menu pelanggan
             </p>
-            <nav className="space-y-1">
+            <nav className="relative flex flex-col gap-1.5">
+              <span
+                aria-hidden="true"
+                style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
+                className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              />
               {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon, badge }) => (
                 <button
                   key={id}
@@ -365,10 +376,10 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                     navigateToPage(id);
                     setIsMobileSidebarOpen(false);
                   }}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
+                  className={`relative z-10 flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-bold transition-colors duration-200 ${
                     activePage === id
-                      ? 'bg-navy-900 text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-navy-900'
+                      ? 'text-white'
+                      : 'text-slate-200 hover:bg-navy-800/70 hover:text-white'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -376,7 +387,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                   {badge && (
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[8px] font-extrabold ${
-                        activePage === id ? 'bg-amber-300 text-navy-900' : 'bg-amber-100 text-amber-800'
+                        activePage === id ? 'bg-navy-900 text-gold-300' : 'bg-gold-500/20 text-gold-300'
                       }`}
                     >
                       {badge}
@@ -387,13 +398,13 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
             </nav>
 
             <div className="mt-auto pt-4">
-              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/90 p-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy-900/10 text-sm font-extrabold text-navy-900">
+              <div className="flex items-center gap-3 rounded-2xl border border-navy-700 bg-navy-800 p-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900">
                   {(profile.contactName || profile.school).slice(0, 1).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-extrabold text-slate-900">{profile.contactName}</p>
-                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-500">{profile.school}</p>
+                  <p className="truncate text-xs font-extrabold text-white">{profile.contactName}</p>
+                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.school}</p>
                 </div>
                 {onLogout && (
                   <button
@@ -404,7 +415,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                     }}
                     aria-label="Keluar Akun"
                     title="Keluar Akun"
-                    className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                    className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-300"
                   >
                     <LogOut className="h-4 w-4" />
                   </button>
@@ -436,8 +447,8 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
               </div>
             </div>
             <div className="flex items-center gap-2.5">
-              <div className="hidden items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[10px] text-slate-400 sm:flex">
-                <PackageCheck className="h-3.5 w-3.5" />
+              <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-bold text-navy-800 sm:flex">
+                <PackageCheck className="h-3.5 w-3.5 text-navy-700" />
                 Semua pesanan Anda
               </div>
               <button
@@ -445,11 +456,11 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                 onClick={() => setIsOrderSummaryOpen(true)}
                 aria-label="Ringkasan Pesanan"
                 title="Ringkasan Pesanan"
-                className="relative rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 hover:text-navy-900"
+                className="relative rounded-lg border border-gold-200 bg-gold-50 p-2 text-[#996515] transition hover:bg-gold-100"
               >
                 <ShoppingCart className="h-4 w-4" />
                 {cartItemCount > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#996515] px-1 text-[9px] font-extrabold text-white">
+                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy-900 px-1 text-[9px] font-extrabold text-white">
                     {cartItemCount}
                   </span>
                 )}
@@ -460,14 +471,14 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, onLogou
                 rel="noreferrer"
                 aria-label="Butuh bantuan? Hubungi via WhatsApp"
                 title="Butuh bantuan? Hubungi via WhatsApp"
-                className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 hover:text-navy-900"
+                className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-emerald-700 transition hover:bg-emerald-100"
               >
                 <Headphones className="h-4 w-4" />
               </a>
               <button
                 type="button"
                 aria-label="Notifikasi"
-                className="relative rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"
+                className="relative rounded-lg border border-slate-200 bg-slate-50 p-2 text-navy-900 transition hover:bg-slate-100"
               >
                 <Bell className="h-4 w-4" />
                 <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />

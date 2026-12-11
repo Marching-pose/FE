@@ -8,7 +8,6 @@ import {
   Search,
   Shirt,
   ShoppingBag,
-  ShoppingCart,
   X,
 } from 'lucide-react';
 import { PRODUCTS } from '../data/mockData';
@@ -31,9 +30,7 @@ const formatRupiah = (amount) =>
   }).format(amount);
 
 export default function CustomerMarketplace({
-  cartItemCount = 0,
   onAddToCart,
-  onOpenOrderSummary,
 }) {
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
@@ -63,27 +60,17 @@ export default function CustomerMarketplace({
   return (
     <div className="space-y-5">
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div>
-            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-700">
-              Portal Pelanggan / Marketplace
-            </p>
-            <h2 className="mt-1 text-lg font-black text-navy-900 sm:text-xl">
-              Katalog Produk Marching Pose
-            </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-              Jelajahi kostum, seragam, dan peralatan drumband. Tambahkan kebutuhan ke ringkasan lalu
-              kirim permintaan melalui WhatsApp.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenOrderSummary}
-            className="flex items-center gap-2 rounded-xl bg-[#f8faff] px-3 py-2 text-[10px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-navy-900"
-          >
-            <ShoppingCart className="h-4 w-4 text-navy-800" />
-            {cartItemCount} item dalam pesanan
-          </button>
+        <div>
+          <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-700">
+            Portal Pelanggan / Marketplace
+          </p>
+          <h2 className="mt-1 text-lg font-black text-navy-900 sm:text-xl">
+            Katalog Produk Marching Pose
+          </h2>
+          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+            Jelajahi kostum, seragam, dan peralatan drumband. Tambahkan kebutuhan ke ringkasan lalu
+            kirim permintaan melalui WhatsApp.
+          </p>
         </div>
 
         <label className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
@@ -92,7 +79,7 @@ export default function CustomerMarketplace({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Cari nama produk, kategori, atau kebutuhan..."
-            className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
+            className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
           />
         </label>
 
