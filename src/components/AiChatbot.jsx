@@ -3,7 +3,6 @@ import {
   Bot,
   X,
   Send,
-  Sparkles,
   MessageCircle,
   RefreshCw,
   ExternalLink,
@@ -16,6 +15,77 @@ import {
 } from 'lucide-react';
 import { PRODUCTS, WORKSHOP_INFO } from '../data/mockData';
 import { chatbotApi } from '../services/api';
+
+function MajoretteRobotIcon({ className = 'w-6 h-6' }) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Bulu Topi Mayoret (Plume) */}
+      <path
+        d="M24 2C21.2 2 19.5 4.2 20 6.8C20.3 8.2 21.5 9.2 24 9.2C26.5 9.2 27.7 8.2 28 6.8C28.5 4.2 26.8 2 24 2Z"
+        fill="#FEF3C7"
+        stroke="#F59E0B"
+        strokeWidth="1.2"
+      />
+      {/* Topi Shako Mayoret */}
+      <path
+        d="M15 10.5C15 9.4 15.9 8.5 17 8.5H31C32.1 8.5 33 9.4 33 10.5L34.5 19H13.5L15 10.5Z"
+        fill="#0F2744"
+        stroke="#FBBF24"
+        strokeWidth="1.5"
+      />
+      {/* Garis Emas & Emblem Topi */}
+      <path d="M14.2 15.5H33.8" stroke="#FBBF24" strokeWidth="1.5" />
+      <circle cx="24" cy="12.2" r="1.8" fill="#FBBF24" />
+      {/* Visor Topi */}
+      <path
+        d="M12.5 19H35.5C36.3 19 36.8 20 36 20.6C33 21.8 28.8 22.3 24 22.3C19.2 22.3 15 21.8 12 20.6C11.2 20 11.7 19 12.5 19Z"
+        fill="#D97706"
+      />
+      {/* Telinga / Antena Robot */}
+      <rect x="9.5" y="25.5" width="3" height="7" rx="1.5" fill="#F59E0B" />
+      <rect x="35.5" y="25.5" width="3" height="7" rx="1.5" fill="#F59E0B" />
+      {/* Kepala Robot */}
+      <rect
+        x="12.5"
+        y="21.5"
+        width="23"
+        height="15.5"
+        rx="5"
+        fill="#F8FAFC"
+        stroke="#CBD5E1"
+        strokeWidth="1.4"
+      />
+      {/* Layar Wajah Robot */}
+      <rect x="15.5" y="24.5" width="17" height="9" rx="3" fill="#071527" />
+      {/* Mata Robot */}
+      <circle cx="20" cy="29" r="1.8" fill="#38BDF8" />
+      <circle cx="28" cy="29" r="1.8" fill="#38BDF8" />
+      {/* Senyum LED */}
+      <path
+        d="M21.8 31.6C22.6 32.3 25.4 32.3 26.2 31.6"
+        stroke="#FBBF24"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+      {/* Kerah Kostum Mayoret & Epaulet */}
+      <path
+        d="M14 42.5C14 39.2 17.5 37.5 24 37.5C30.5 37.5 34 39.2 34 42.5V45H14V42.5Z"
+        fill="#0F2744"
+        stroke="#FBBF24"
+        strokeWidth="1.4"
+      />
+      <path d="M12.5 39H17" stroke="#FBBF24" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M31 39H35.5" stroke="#FBBF24" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="24" cy="41.5" r="1.3" fill="#FBBF24" />
+    </svg>
+  );
+}
 
 const INITIAL_MESSAGES = [
   {
@@ -277,8 +347,8 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
           aria-label="Buka Chatbot AI"
         >
           {/* Animated AI Avatar Icon */}
-          <div className="relative w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-bold shadow-sm">
-            <Sparkles className="w-4 h-4 fill-slate-950" />
+          <div className="relative w-8 h-8 rounded-full bg-amber-400 flex items-center justify-center shadow-sm p-0.5">
+            <MajoretteRobotIcon className="w-7 h-7" />
             <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[#071527] animate-pulse"></span>
           </div>
 
@@ -355,8 +425,8 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
                   className={`flex gap-2.5 ${isBot ? 'justify-start' : 'justify-end'}`}
                 >
                   {isBot && (
-                    <div className="w-7 h-7 rounded-lg bg-[#071527] text-amber-400 flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <div className="w-8 h-8 rounded-xl bg-[#071527] border border-amber-400/50 flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm p-0.5">
+                      <MajoretteRobotIcon className="w-7 h-7" />
                     </div>
                   )}
 
@@ -456,8 +526,8 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
             {/* Typing Indicator */}
             {isTyping && (
               <div className="flex gap-2.5 items-center text-slate-500">
-                <div className="w-7 h-7 rounded-lg bg-[#071527] text-amber-400 flex items-center justify-center flex-shrink-0 shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <div className="w-8 h-8 rounded-xl bg-[#071527] border border-amber-400/50 flex items-center justify-center flex-shrink-0 shadow-sm p-0.5">
+                  <MajoretteRobotIcon className="w-7 h-7" />
                 </div>
                 <div className="bg-white border border-slate-200 px-3 py-2 rounded-2xl rounded-tl-sm shadow-sm flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"></span>
