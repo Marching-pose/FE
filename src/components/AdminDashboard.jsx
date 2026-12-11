@@ -1529,8 +1529,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
         </span>
       </footer>
 
-      {/* Floating AI Chatbot 24/7 */}
-      <AiChatbot />
+      {/* Floating AI Chatbot 24/7 (Owner Mode) */}
+      <AiChatbot mode="owner" />
 
       </div>
     </div>

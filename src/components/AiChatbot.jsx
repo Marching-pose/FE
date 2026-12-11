@@ -87,7 +87,7 @@ function MajoretteRobotIcon({ className = 'w-6 h-6' }) {
   );
 }
 
-const INITIAL_MESSAGES = [
+const INITIAL_CUSTOMER_MESSAGES = [
   {
     id: 'welcome-1',
     sender: 'bot',
@@ -109,9 +109,36 @@ const INITIAL_MESSAGES = [
   },
 ];
 
-export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }) {
+const INITIAL_OWNER_MESSAGES = [
+  {
+    id: 'owner-welcome-1',
+    sender: 'bot',
+    text: 'Halo! 👋 Saya **Marching Pose Owner AI**, asisten internal untuk menganalisis performa penjualan, pesanan, dan produk toko.',
+    time: 'Baru saja',
+  },
+  {
+    id: 'owner-welcome-2',
+    sender: 'bot',
+    text: 'Silakan tanyakan ringkasan omzet, jumlah pesanan, produk terlaris, atau perbandingan performa penjualan.',
+    time: 'Baru saja',
+    quickReplies: [
+      '📊 Bagaimana ringkasan penjualan bulan ini?',
+      '🏆 Apa produk paling laris saat ini?',
+      '💰 Berapa total pemasukan dan pesanan yang belum lunas?',
+      '📈 Bandingkan penjualan bulan ini dengan bulan lalu',
+    ],
+  },
+];
+
+export default function AiChatbot({
+  mode = 'customer',
+  onOpenWhatsAppModal,
+  onOpenCalculatorModal,
+}) {
+  const isOwnerMode = mode === 'owner';
+  const initialMessages = isOwnerMode ? INITIAL_OWNER_MESSAGES : INITIAL_CUSTOMER_MESSAGES;
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState(INITIAL_MESSAGES);
+  const [messages, setMessages] = useState(initialMessages);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [unreadCount, setUnreadCount] = useState(1);
@@ -136,7 +163,7 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
   };
 
   const handleResetChat = () => {
-    setMessages(INITIAL_MESSAGES);
+    setMessages(initialMessages);
   };
 
   // Rule-based NLP Knowledge Engine for Marching Band & Carnaval Rental
@@ -291,7 +318,9 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
     setIsTyping(true);
 
     try {
-      const res = await chatbotApi.askCustomer(query);
+      const res = isOwnerMode
+        ? await chatbotApi.askOwner(query)
+        : await chatbotApi.askCustomer(query);
       const data = res?.data;
       if (data?.reply) {
         const botMessage = {
@@ -299,23 +328,36 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
           sender: 'bot',
           text: data.reply,
           time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-          actionType: data.handoff || data.wa_url ? 'whatsapp' : undefined,
+          actionType: !isOwnerMode && (data.handoff || data.wa_url) ? 'whatsapp' : undefined,
           waUrl: data.wa_url || undefined,
         };
         setMessages((prev) => [...prev, botMessage]);
         return;
       }
       throw new Error('Empty reply');
-    } catch {
-      const reply = generateAiReply(query);
-      const botMessage = {
-        id: `bot-${Date.now()}`,
-        sender: 'bot',
-        text: reply.text,
-        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-        actionType: reply.actionType,
-      };
-      setMessages((prev) => [...prev, botMessage]);
+    } catch (err) {
+      if (isOwnerMode) {
+        const authError = err?.status === 401 || err?.status === 403;
+        const botMessage = {
+          id: `bot-${Date.now()}`,
+          sender: 'bot',
+          text: authError
+            ? 'Sesi admin tidak valid atau sudah berakhir. Silakan login ulang sebagai admin untuk menggunakan Asisten Owner AI.'
+            : 'Maaf, Asisten Owner AI sedang tidak dapat terhubung ke server. Silakan coba lagi atau periksa data pada tab Ringkasan & Laporan.',
+          time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        };
+        setMessages((prev) => [...prev, botMessage]);
+      } else {
+        const reply = generateAiReply(query);
+        const botMessage = {
+          id: `bot-${Date.now()}`,
+          sender: 'bot',
+          text: reply.text,
+          time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          actionType: reply.actionType,
+        };
+        setMessages((prev) => [...prev, botMessage]);
+      }
     } finally {
       setIsTyping(false);
     }
@@ -357,7 +399,7 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
               ONLINE 24/7
             </span>
             <span className="block text-xs font-bold text-white group-hover:text-amber-300 transition-colors leading-tight">
-              Tanya Chatbot AI
+              {isOwnerMode ? 'Asisten Owner AI' : 'Tanya Chatbot AI'}
             </span>
           </div>
 
@@ -384,14 +426,16 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
               <div>
                 <div className="flex items-center gap-1.5">
                   <h3 className="text-sm font-extrabold text-white leading-tight">
-                    Marching Pose AI Assistant
+                    {isOwnerMode ? 'Marching Pose Owner AI' : 'Marching Pose AI Assistant'}
                   </h3>
                   <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-semibold border border-amber-400/30">
-                    AI 24/7
+                    {isOwnerMode ? 'OWNER AI' : 'AI 24/7'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-tight">
-                  Tanya seputar sewa alat &amp; kostum karnaval
+                  {isOwnerMode
+                    ? 'Tanya ringkasan penjualan & performa toko'
+                    : 'Tanya seputar sewa alat & kostum karnaval'}
                 </p>
               </div>
             </div>
@@ -547,7 +591,11 @@ export default function AiChatbot({ onOpenWhatsAppModal, onOpenCalculatorModal }
           >
             <input
               type="text"
-              placeholder="Tanyakan tarif, kostum, atau alamat..."
+              placeholder={
+                isOwnerMode
+                  ? 'Tanyakan omzet, pesanan, atau produk terlaris...'
+                  : 'Tanyakan tarif, kostum, atau alamat...'
+              }
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               className="flex-1 px-3.5 py-2.5 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-800 placeholder:text-slate-400"
