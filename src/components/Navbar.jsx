@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { NAV_LINKS } from '../data/mockData';
 import { Menu, X, User, LogIn, LogOut, LayoutDashboard } from 'lucide-react';
 
-export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLogout }) {
+export default function Navbar({ onNavigate, currentUser, onLogout }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isPastHero, setIsPastHero] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -32,19 +32,23 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
 
   const handleOpenLogin = () => {
     if (onNavigate) onNavigate('login');
-    else if (onOpenAuthModal) onOpenAuthModal();
   };
 
   const handleOpenRegister = () => {
     if (onNavigate) onNavigate('register');
-    else if (onOpenAuthModal) onOpenAuthModal();
   };
+
+  const isAdmin = currentUser?.role === 'admin';
+  const dashboardTarget = isAdmin ? 'admin-login' : 'customer';
+  const dashboardLabel = isAdmin ? 'Portal Admin' : 'Portal Pelanggan';
+  const userSubLabel =
+    currentUser?.institution_name ||
+    (isAdmin ? 'Pemilik Workshop' : currentUser?.email) ||
+    'Pelanggan';
 
   return (
     <header className="fixed top-3 sm:top-5 inset-x-0 z-50 flex justify-center px-3 sm:px-6 pointer-events-none transition-all duration-300">
       <div className="w-full max-w-6xl xl:max-w-7xl flex flex-col pointer-events-auto">
-        
-        {/* Floating Transparent Glass Pill Navbar */}
         <div
           className={`w-full rounded-full transition-all duration-300 flex items-center justify-between px-3 sm:px-5 py-2 sm:py-2.5 ${
             isPastHero
@@ -54,7 +58,6 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
                 : 'bg-white/10 backdrop-blur-md shadow-[0_8px_32px_rgba(4,14,27,0.20)] border border-white/20'
           }`}
         >
-          {/* Left: Brand Logo & Title */}
           <a
             href="#"
             onClick={() => setActiveHref(null)}
@@ -85,7 +88,6 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
             </div>
           </a>
 
-          {/* Center: Clean Text Navigation Links with Animated Hover Underline */}
           <nav className="hidden lg:flex items-center gap-6 xl:gap-8">
             {NAV_LINKS.map((link) => {
               const isActive = activeHref === link.href;
@@ -118,12 +120,12 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
             })}
           </nav>
 
-          {/* Right Action Group (Daftar & Masuk / User Profile) */}
           <div className="hidden md:flex items-center gap-2 sm:gap-2.5">
             {currentUser ? (
               <>
                 <button
-                  onClick={() => onNavigate('customer')}
+                  type="button"
+                  onClick={() => onNavigate(dashboardTarget)}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-bold shadow-2xs transition-colors ${
                     isPastHero
                       ? 'border-slate-200/80 bg-white/75 text-navy-900 hover:bg-white'
@@ -131,7 +133,7 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
                   }`}
                 >
                   <LayoutDashboard className="h-3.5 w-3.5" />
-                  <span>Portal Pelanggan</span>
+                  <span>{dashboardLabel}</span>
                 </button>
                 <div
                   className={`flex items-center gap-2 p-1 pr-3 rounded-full border shadow-2xs transition-all ${
@@ -152,14 +154,15 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
                       {currentUser.name}
                     </span>
                     <span
-                      className={`block text-[9px] leading-none ${
+                      className={`block text-[9px] leading-none max-w-[110px] truncate ${
                         isPastHero ? 'text-slate-500' : 'text-white/70'
                       }`}
                     >
-                      {currentUser.school || 'Terdaftar'}
+                      {userSubLabel}
                     </span>
                   </div>
                   <button
+                    type="button"
                     onClick={onLogout}
                     title="Keluar (Logout)"
                     className={`ml-1 p-1 rounded-full transition-colors ${
@@ -199,7 +202,6 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
             )}
           </div>
 
-          {/* Mobile Actions: Masuk button + Hamburger Menu */}
           <div className="flex md:hidden items-center gap-1.5">
             {!currentUser && (
               <button
@@ -217,6 +219,7 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
             )}
 
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors border shadow-2xs ${
                 isPastHero
@@ -230,7 +233,6 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
           </div>
         </div>
 
-        {/* Mobile Dropdown */}
         {mobileMenuOpen && (
           <div className="lg:hidden mt-2 bg-white/95 backdrop-blur-2xl rounded-3xl p-5 border border-slate-200/80 shadow-2xl space-y-3 animate-fadeIn">
             {currentUser && (
@@ -242,25 +244,30 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
                     </div>
                     <div>
                       <h4 className="text-xs font-bold text-slate-900">{currentUser.name}</h4>
-                      <p className="text-[10px] text-slate-500">{currentUser.school}</p>
+                      <p className="text-[10px] text-slate-500">{userSubLabel}</p>
                     </div>
                   </div>
                   <button
-                    onClick={() => { onLogout(); setMobileMenuOpen(false); }}
+                    type="button"
+                    onClick={() => {
+                      onLogout();
+                      setMobileMenuOpen(false);
+                    }}
                     className="text-xs text-red-600 font-bold hover:underline"
                   >
                     Logout
                   </button>
                 </div>
                 <button
+                  type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    onNavigate('customer');
+                    onNavigate(dashboardTarget);
                   }}
                   className="w-full flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-navy-900 hover:bg-slate-100"
                 >
                   <LayoutDashboard className="h-4 w-4" />
-                  Buka Portal Pelanggan
+                  Buka {dashboardLabel}
                 </button>
               </>
             )}
@@ -316,7 +323,6 @@ export default function Navbar({ onOpenAuthModal, onNavigate, currentUser, onLog
             )}
           </div>
         )}
-
       </div>
     </header>
   );

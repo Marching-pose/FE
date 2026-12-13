@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import WhyChooseUs from './components/WhyChooseUs';
@@ -8,14 +8,11 @@ import WorkshopLocation from './components/WorkshopLocation';
 import CtaBanner from './components/CtaBanner';
 import Footer from './components/Footer';
 import ProductDetailModal from './components/ProductDetailModal';
-import RentalEstimatorModal from './components/RentalEstimatorModal';
-import WhatsAppConsultModal from './components/WhatsAppConsultModal';
 import LoginPage from './components/LoginPage';
-import RegisterPage from './components/RegisterPage';
 import AdminLoginPage from './components/AdminLoginPage';
 import AiChatbot from './components/AiChatbot';
 import CustomerDashboard from './components/CustomerDashboard';
-import { PRODUCTS } from './data/mockData';
+import { PRODUCTS, WORKSHOP_INFO } from './data/mockData';
 import {
   authApi,
   catalogApi,
@@ -23,18 +20,36 @@ import {
   getStoredUser,
   getToken,
   setStoredUser,
+  storeApi,
 } from './services/api';
-import { mapBackendProduct } from './utils/mappers';
+import { mapBackendProduct, mapBackendStoreInfo } from './utils/mappers';
 
 export default function App() {
   const [currentView, setCurrentView] = useState('landing'); // 'landing' | 'login' | 'register' | 'admin-login' | 'customer'
   const [selectedProductId, setSelectedProductId] = useState(null);
-  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
-  const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
   const [products, setProducts] = useState(PRODUCTS);
+  const [categories, setCategories] = useState([]);
+  const [storeInfo, setStoreInfo] = useState(WORKSHOP_INFO);
 
-  // Check saved login session, validate token, fetch live catalog, and listen to URL hash
+  const refreshPublicCatalog = useCallback(async () => {
+    const [catRes, prodRes] = await Promise.allSettled([
+      catalogApi.getCategories(),
+      catalogApi.getProducts({ limit: 50 }),
+    ]);
+    if (catRes.status === 'fulfilled' && Array.isArray(catRes.value?.data)) {
+      setCategories(catRes.value.data);
+    }
+    if (
+      prodRes.status === 'fulfilled' &&
+      Array.isArray(prodRes.value?.data) &&
+      prodRes.value.data.length > 0
+    ) {
+      setProducts(prodRes.value.data.map(mapBackendProduct));
+    }
+  }, []);
+
+  // Check saved login session, validate token, fetch live store/catalog data, and listen to URL hash
   useEffect(() => {
     const token = getToken();
     if (token) {
@@ -53,39 +68,49 @@ export default function App() {
         });
     }
 
-    catalogApi
-      .getProducts({ limit: 50 })
+    storeApi
+      .getStoreInfo()
       .then((res) => {
-        if (Array.isArray(res?.data) && res.data.length > 0) {
-          setProducts(res.data.map(mapBackendProduct));
+        if (res?.data) {
+          setStoreInfo(mapBackendStoreInfo(res.data));
         }
       })
-      .catch(() => {
-        // Keep mock PRODUCTS fallback when backend/DB is not yet connected
-      });
+      .catch(() => {});
+
+    refreshPublicCatalog();
 
     const handleHash = () => {
       const hash = window.location.hash;
       if (hash === '#login') setCurrentView('login');
       else if (hash === '#register') setCurrentView('register');
       else if (hash === '#admin' || hash === '#admin-login') setCurrentView('admin-login');
-      else if (hash === '#customer' || hash.startsWith('#customer/')) setCurrentView('customer');
-      else if (hash === '#beranda' || hash === '') {
-        // stay or go to landing
+      else if (hash === '#customer' || hash.startsWith('#customer/')) {
+        if (!getToken()) {
+          setCurrentView('login');
+          window.location.hash = '#login';
+        } else {
+          setCurrentView('customer');
+        }
       }
     };
 
     handleHash();
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
-  }, []);
+  }, [refreshPublicCatalog]);
 
   const handleNavigate = (view) => {
+    if (view === 'customer' && !getToken()) {
+      setCurrentView('login');
+      window.location.hash = '#login';
+      return;
+    }
+
     setCurrentView(view);
     if (view === 'login') window.location.hash = '#login';
     else if (view === 'register') window.location.hash = '#register';
     else if (view === 'admin-login') window.location.hash = '#admin';
-    else if (view === 'customer') window.location.hash = '#customer/marketplace';
+    else if (view === 'customer') window.location.hash = '#customer/overview';
     else {
       window.location.hash = '#';
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -110,13 +135,30 @@ export default function App() {
     setCurrentUser(null);
   };
 
-  const selectedProduct = products.find((p) => p.id === selectedProductId);
+  const selectedProduct = products.find((p) => String(p.id) === String(selectedProductId));
 
   if (currentView === 'customer') {
+    if (!getToken()) {
+      return (
+        <LoginPage
+          onNavigate={handleNavigate}
+          onLoginSuccess={handleLoginSuccess}
+          initialTab="masuk"
+        />
+      );
+    }
+
     return (
       <CustomerDashboard
         customer={currentUser || undefined}
         products={products}
+        categories={categories}
+        storeInfo={storeInfo}
+        onProfileUpdated={(updatedUser) => {
+          setCurrentUser(updatedUser);
+          setStoredUser(updatedUser);
+        }}
+        onNavigate={handleNavigate}
         onLogout={() => {
           handleLogout();
           handleNavigate('login');
@@ -125,106 +167,99 @@ export default function App() {
     );
   }
 
-  // Render Login View if active
   if (currentView === 'login') {
     return (
       <LoginPage
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
         initialTab="masuk"
+        storeInfo={storeInfo}
       />
     );
   }
 
-  // Render Register View — same LoginPage layout with register tab active
   if (currentView === 'register') {
     return (
       <LoginPage
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
         initialTab="daftar"
+        storeInfo={storeInfo}
       />
     );
   }
 
-  // Render Admin Login View if active
   if (currentView === 'admin-login') {
     return (
       <AdminLoginPage
         onNavigate={handleNavigate}
+        storeInfo={storeInfo}
+        onCatalogUpdated={refreshPublicCatalog}
         onAdminLoginSuccess={(admin) => {
-          // Admin logged in
+          if (admin) {
+            setCurrentUser(admin);
+            setStoredUser(admin);
+          }
         }}
       />
     );
   }
 
-  // Render Main Landing Page View
   return (
     <div className="min-h-screen bg-[#f6f8fb] text-slate-800 flex flex-col font-sans selection:bg-amber-200 selection:text-amber-900">
-      {/* Top Navigation */}
       <Navbar
-        onOpenWhatsAppModal={() => setIsWhatsAppModalOpen(true)}
-        onOpenAuthModal={() => handleNavigate('login')}
         onNavigate={handleNavigate}
         currentUser={currentUser}
         onLogout={handleLogout}
       />
 
-      {/* Hero Section */}
       <main className="flex-1">
         <Hero
-          onOpenWhatsAppModal={() => setIsWhatsAppModalOpen(true)}
+          products={products}
+          storeInfo={storeInfo}
+          onSelectProduct={(id) => setSelectedProductId(id)}
+          onNavigate={handleNavigate}
+          currentUser={currentUser}
+        />
+
+        <WhyChooseUs storeInfo={storeInfo} />
+
+        <Catalog
+          products={products}
+          categories={categories}
           onSelectProduct={(id) => setSelectedProductId(id)}
         />
 
-        {/* Dedikasi Seni Musik Marching Sejak 2012 */}
-        <WhyChooseUs />
+        <Testimonials storeInfo={storeInfo} />
 
-        {/* Peralatan Musik & Seragam Drumband */}
-        <Catalog products={products} onSelectProduct={(id) => setSelectedProductId(id)} />
+        <WorkshopLocation storeInfo={storeInfo} />
 
-        {/* Kepercayaan dari Sekolah & Instansi */}
-        <Testimonials />
-
-        {/* Kunjungi Workshop Kami di Yogyakarta */}
-        <WorkshopLocation onOpenWhatsAppModal={() => setIsWhatsAppModalOpen(true)} />
-
-        {/* Jadwalkan Kebutuhan Parade & Upacara */}
         <CtaBanner
-          onOpenWhatsAppModal={() => setIsWhatsAppModalOpen(true)}
-          onOpenCalculatorModal={() => setIsCalculatorOpen(true)}
+          storeInfo={storeInfo}
+          currentUser={currentUser}
+          onNavigate={handleNavigate}
         />
       </main>
 
-      {/* Footer */}
-      <Footer onOpenWhatsAppModal={() => setIsWhatsAppModalOpen(true)} />
+      <Footer storeInfo={storeInfo} />
 
-      {/* Floating AI Chatbot 24/7 */}
-      <AiChatbot
-        onOpenWhatsAppModal={() => setIsWhatsAppModalOpen(true)}
-        onOpenCalculatorModal={() => setIsCalculatorOpen(true)}
-      />
+      <AiChatbot storeInfo={storeInfo} />
 
-      {/* Interactive Modals */}
       {selectedProduct && (
         <ProductDetailModal
           product={selectedProduct}
+          storeInfo={storeInfo}
           onClose={() => setSelectedProductId(null)}
-        />
-      )}
-
-      {isCalculatorOpen && (
-        <RentalEstimatorModal
-          isOpen={isCalculatorOpen}
-          onClose={() => setIsCalculatorOpen(false)}
-        />
-      )}
-
-      {isWhatsAppModalOpen && (
-        <WhatsAppConsultModal
-          isOpen={isWhatsAppModalOpen}
-          onClose={() => setIsWhatsAppModalOpen(false)}
+          onStartOrder={() => {
+            setSelectedProductId(null);
+            handleNavigate(
+              currentUser?.role === 'admin'
+                ? 'admin-login'
+                : currentUser
+                  ? 'customer'
+                  : 'login'
+            );
+          }}
         />
       )}
     </div>

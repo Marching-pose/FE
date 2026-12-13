@@ -9,19 +9,26 @@ import {
   Eye,
   EyeOff,
   Shield,
-  FileCheck,
+  MessageCircle,
   Award,
   ChevronLeft,
   User,
   Phone,
-  Music2,
+  Building2,
+  MapPin,
   AlertCircle,
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
+import { WORKSHOP_INFO } from '../data/mockData';
 import { authApi, setStoredUser, setToken } from '../services/api';
 
-export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'masuk' }) {
+export default function LoginPage({
+  onNavigate,
+  onLoginSuccess,
+  initialTab = 'masuk',
+  storeInfo = WORKSHOP_INFO,
+}) {
   const [activeTab, setActiveTab] = useState(initialTab); // 'masuk' | 'daftar'
 
   useEffect(() => {
@@ -31,16 +38,16 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
   }, [initialTab]);
 
   // Login state
-  const [emailOrPhone, setEmailOrPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
 
-  // Register state
-  const [registerRole, setRegisterRole] = useState('sekolah'); // 'sekolah' | 'komunitas'
-  const [regFullName, setRegFullName] = useState('');
+  // Register state (aligned with BE POST /auth/register)
+  const [regName, setRegName] = useState('');
+  const [regPhoneWa, setRegPhoneWa] = useState('');
   const [regEmail, setRegEmail] = useState('');
-  const [regPhone, setRegPhone] = useState('');
+  const [regInstitutionName, setRegInstitutionName] = useState('');
+  const [regAddress, setRegAddress] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
@@ -70,7 +77,7 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
 
     try {
       const res = await authApi.login({
-        email: emailOrPhone.trim(),
+        email: email.trim(),
         password,
       });
       const { user, token } = res.data || {};
@@ -91,8 +98,15 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
     e.preventDefault();
     setFeedback(null);
 
+    if (!regPhoneWa.trim()) {
+      setFeedback({ type: 'error', message: 'Nomor WhatsApp aktif wajib diisi.' });
+      return;
+    }
     if (regPassword.length < 8 || !/[a-zA-Z]/.test(regPassword) || !/[0-9]/.test(regPassword)) {
-      setFeedback({ type: 'error', message: 'Kata sandi minimal 8 karakter dan harus mengandung huruf serta angka.' });
+      setFeedback({
+        type: 'error',
+        message: 'Kata sandi minimal 8 karakter dan harus mengandung huruf serta angka.',
+      });
       return;
     }
     if (regPassword !== regConfirmPassword) {
@@ -110,13 +124,20 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
     setIsLoading(true);
 
     try {
-      const res = await authApi.register({
-        name: regFullName.trim(),
+      const payload = {
+        name: regName.trim(),
         email: regEmail.trim(),
         password: regPassword,
-        phone_wa: regPhone.trim(),
-        institution_name: 'Sekolah / Instansi Terdaftar',
-      });
+        phone_wa: regPhoneWa.trim(),
+      };
+      if (regInstitutionName.trim()) {
+        payload.institution_name = regInstitutionName.trim();
+      }
+      if (regAddress.trim()) {
+        payload.address = regAddress.trim();
+      }
+
+      const res = await authApi.register(payload);
       const { user, token } = res.data || {};
       if (token) setToken(token);
       if (user) setStoredUser(user);
@@ -131,37 +152,21 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
     }
   };
 
-  const handleGoogleLogin = () => {
-    setFeedback(null);
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      const user = {
-        name: 'Drs. Prasetyo Wibowo',
-        email: 'kepsek@sman1sleman.sch.id',
-        school: 'SMAN 1 Sleman',
-        role: 'Kepala Sekolah / Penanggung Jawab',
-      };
-      if (onLoginSuccess) onLoginSuccess(user);
-      else onNavigate('customer');
-    }, 500);
-  };
-
   const passwordMatch =
     regConfirmPassword.length > 0 && regPassword === regConfirmPassword && regPassword.length >= 8;
 
   const inputBaseClass =
-    'w-full pl-10 pr-4 py-3 text-xs sm:text-sm border border-slate-200 rounded-xl bg-slate-50/60 hover:border-slate-300 focus:bg-white focus:ring-4 focus:ring-amber-500/15 focus:border-[#0f2744] outline-none transition-all placeholder:text-slate-400 text-slate-800';
+    'w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm border border-slate-200 rounded-xl bg-slate-50/60 hover:border-slate-300 focus:bg-white focus:ring-4 focus:ring-amber-500/15 focus:border-[#0f2744] outline-none transition-all placeholder:text-slate-400 text-slate-800';
+
+  const waDisplay = storeInfo?.phone || WORKSHOP_INFO.phone;
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full grid grid-cols-1 lg:grid-cols-2 font-sans text-slate-800 bg-white selection:bg-amber-200 selection:text-amber-900">
-      {/* ================= LEFT 50%: FULL-BLEED EDITORIAL STAGE SHOWCASE (FIXED / NO SCROLL) ================= */}
       <aside
         onMouseMove={handleShowcaseMouseMove}
         onMouseLeave={() => setSpotlight((prev) => ({ ...prev, active: false }))}
         className="relative hidden lg:flex flex-col justify-between lg:h-screen lg:overflow-hidden bg-[#040d1a] text-white p-8 xl:p-12 overflow-hidden select-none"
       >
-        {/* Full-Bleed Atmospheric Stage Photo */}
         <img
           src="/marching-hero-bg.jpg"
           alt=""
@@ -169,11 +174,9 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
           className="absolute inset-0 w-full h-full object-cover opacity-35 scale-105 pointer-events-none"
         />
 
-        {/* Cinematic Navy Vignette & Stage Spotlights */}
         <div className="absolute inset-0 bg-gradient-to-br from-[#040d1a]/95 via-[#071527]/80 to-[#0f2744]/85 pointer-events-none" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#040d1a] via-transparent to-[#040d1a]/70 pointer-events-none" />
 
-        {/* Interactive Cursor Spotlight */}
         <div
           className="absolute inset-0 pointer-events-none transition-opacity duration-500"
           style={{
@@ -182,14 +185,10 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
           }}
         />
 
-        {/* Breathing Ambient Stage Beams */}
         <div className="animate-aurora-slow absolute -top-24 -left-20 w-[420px] h-[420px] rounded-full bg-amber-400/20 blur-3xl pointer-events-none" />
         <div className="animate-aurora-reverse absolute bottom-10 -right-24 w-[380px] h-[380px] rounded-full bg-sky-400/15 blur-3xl pointer-events-none" />
-
-        {/* Subtle Gold Vertical Edge Accent */}
         <div className="absolute top-0 right-0 bottom-0 w-px bg-gradient-to-b from-transparent via-amber-400/35 to-transparent pointer-events-none" />
 
-        {/* Top: Brand Identity */}
         <div className="relative z-10 flex items-center justify-between">
           <div
             onClick={() => onNavigate('landing')}
@@ -217,7 +216,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
           </span>
         </div>
 
-        {/* Center: Editorial Stage Headline */}
         <div className="relative z-10 max-w-lg my-auto py-4 space-y-5 animate-auth-enter">
           <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-[11px] font-bold bg-white/10 text-amber-300 border border-amber-400/30 backdrop-blur-md w-fit">
             <span className="flex items-end gap-[2.5px] h-3" aria-hidden="true">
@@ -226,22 +224,21 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
               <span className="w-[2.5px] h-2.5 bg-amber-400 rounded-full animate-rhythm-bar" style={{ animationDelay: '360ms' }} />
               <span className="w-[2.5px] h-3 bg-amber-200 rounded-full animate-rhythm-bar" style={{ animationDelay: '120ms' }} />
             </span>
-            <span>Platform Drumband &amp; Kostum #1</span>
+            <span>Portal Pelanggan Marching Pose</span>
           </div>
 
           <h1 className="text-4xl xl:text-[46px] font-extrabold leading-[1.15] tracking-tight text-white">
-            Wujudkan{' '}
+            Pesan &amp; Pantau{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400">
-              Formasi &amp; Kostum
+              Alat &amp; Seragam
             </span>{' '}
-            Juara.
+            Lebih Mudah.
           </h1>
 
           <p className="text-sm xl:text-[15px] text-slate-300 leading-relaxed max-w-md">
-            Satu ruang terintegrasi untuk pengadaan alat drumband berkualitas, reservasi kostum karnaval eksklusif, dan kelengkapan dokumen SPK &amp; e-Bilyet BOS.
+            Satu portal pelanggan untuk memilih katalog drumband dan seragam, mengirim rincian pesanan otomatis ke WhatsApp owner, memantau progres produksi, dan melakukan repeat order 1-klik.
           </p>
 
-          {/* Editorial Accent Divider */}
           <div className="flex items-center gap-3 pt-1">
             <div className="h-[2px] w-12 bg-gradient-to-r from-amber-400 to-transparent rounded-full" />
             <span className="text-xs font-medium text-slate-300/90">
@@ -250,7 +247,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
           </div>
         </div>
 
-        {/* Bottom: Dark-Glass Trust Metric Pills */}
         <div className="relative z-10 space-y-5">
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-white/[0.07] hover:bg-white/[0.12] backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:border-amber-300/35 transition-all duration-300 hover:-translate-y-0.5">
@@ -276,25 +272,22 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
             <div className="bg-white/[0.07] hover:bg-white/[0.12] backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:border-emerald-300/35 transition-all duration-300 hover:-translate-y-0.5">
               <div className="flex items-center gap-2 text-emerald-300 mb-1.5">
                 <ShieldCheck className="w-4 h-4" />
-                <span className="text-lg font-extrabold text-white">100%</span>
+                <span className="text-lg font-extrabold text-white">Real-Time</span>
               </div>
               <p className="text-[11px] font-medium text-slate-300 leading-snug">
-                Legal SPK, BAST &amp; BOS
+                Pelacakan Status Produksi
               </p>
             </div>
           </div>
 
           <p className="text-[11px] text-slate-400/90">
-            &copy; 2024 Marching Pose Yogyakarta. Pengadaan Resmi Satuan Pendidikan &amp; Komunitas.
+            &copy; 2026 Marching Pose Yogyakarta. Sistem Manajemen Pesanan Pelanggan.
           </p>
         </div>
       </aside>
 
-      {/* ================= RIGHT 50%: PURE WHITE SPACIOUS AUTH CANVAS (SCROLLABLE) ================= */}
       <section className="relative flex flex-col justify-between min-h-screen lg:h-screen lg:overflow-y-auto bg-white px-5 sm:px-10 md:px-14 py-6 sm:py-8">
-        {/* Top Utility Navigation */}
         <header className="w-full max-w-[500px] lg:max-w-none mx-auto flex items-center justify-between gap-3">
-          {/* Mobile Brand Logo (visible on < lg) */}
           <div
             onClick={() => onNavigate('landing')}
             className="flex lg:hidden items-center gap-2.5 cursor-pointer"
@@ -316,8 +309,8 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
             </div>
           </div>
 
-          {/* Desktop Back to Home Link */}
           <button
+            type="button"
             onClick={() => onNavigate('landing')}
             className="hidden lg:inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors py-2 px-3 -ml-3 rounded-xl hover:bg-slate-100/80"
           >
@@ -325,9 +318,9 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
             <span>Kembali ke Beranda</span>
           </button>
 
-          {/* Right Action Controls */}
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => onNavigate('landing')}
               className="lg:hidden inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 py-2 px-2.5 rounded-xl hover:bg-slate-100"
             >
@@ -336,6 +329,7 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
             </button>
 
             <button
+              type="button"
               onClick={() => onNavigate('admin-login')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-[#0f2744] text-white text-xs font-semibold transition-all shadow-xs hover:shadow-md"
             >
@@ -345,10 +339,8 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
           </div>
         </header>
 
-        {/* Center: Spacious Form Container */}
-        <main className="w-full max-w-[430px] mx-auto my-auto py-8 sm:py-10 animate-auth-enter">
-          {/* Sliding Segmented Control Tab Switcher */}
-          <div className="relative bg-slate-100 p-1.5 rounded-2xl grid grid-cols-2 mb-7 border border-slate-200/70">
+        <main className="w-full max-w-[440px] mx-auto my-auto py-6 sm:py-8 animate-auth-enter">
+          <div className="relative bg-slate-100 p-1.5 rounded-2xl grid grid-cols-2 mb-6 border border-slate-200/70">
             <div
               aria-hidden="true"
               className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] bg-white rounded-xl shadow-sm ring-1 ring-slate-200/80 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -378,7 +370,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
             </button>
           </div>
 
-          {/* Inline Feedback Banner */}
           {feedback && (
             <div
               className={`mb-5 flex items-start gap-2.5 px-3.5 py-3 rounded-xl text-xs font-medium border animate-auth-tab ${
@@ -392,38 +383,35 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
             </div>
           )}
 
-          {/* ============ MASUK (LOGIN) TAB ============ */}
           {activeTab === 'masuk' && (
             <div key="tab-masuk" className="animate-auth-tab">
-              <div className="mb-7">
+              <div className="mb-6">
                 <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
                   Masuk ke Akun Anda
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
-                  Kelola pengadaan alat drumband &amp; reservasi kostum sekolah dengan mudah.
+                  Pantau status pesanan, lakukan repeat order, dan kelola pengiriman pesanan Anda.
                 </p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Field 1: Email / No. WhatsApp */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Alamat Email atau No. WhatsApp
+                    Alamat Email
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
-                      type="text"
+                      type="email"
                       required
-                      placeholder="nama@sekolah.sch.id / 081234567890"
-                      value={emailOrPhone}
-                      onChange={(e) => setEmailOrPhone(e.target.value)}
+                      placeholder="nama@sekolah.sch.id"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
                       className={inputBaseClass}
                     />
                   </div>
                 </div>
 
-                {/* Field 2: Password */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-xs font-bold text-slate-700">Kata Sandi</label>
@@ -432,8 +420,7 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                       onClick={() =>
                         setFeedback({
                           type: 'info',
-                          message:
-                            'Hubungi WhatsApp resmi kami di +62 812-5131-6106 untuk bantuan reset kata sandi.',
+                          message: `Hubungi WhatsApp resmi kami di ${waDisplay} untuk bantuan reset kata sandi.`,
                         })
                       }
                       className="text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline transition-colors"
@@ -461,20 +448,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                   </div>
                 </div>
 
-                {/* Remember Me */}
-                <div className="flex items-center justify-between pt-0.5">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-600 select-none">
-                    <input
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                      className="w-4 h-4 rounded text-[#0f2744] focus:ring-[#0f2744] border-slate-300"
-                    />
-                    <span>Ingat saya di perangkat ini</span>
-                  </label>
-                </div>
-
-                {/* Primary CTA */}
                 <button
                   type="submit"
                   disabled={isLoading}
@@ -493,43 +466,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                   )}
                 </button>
 
-                {/* Divider */}
-                <div className="relative py-2 flex items-center justify-center">
-                  <div className="w-full border-t border-slate-200" />
-                  <span className="absolute bg-white px-3 text-xs font-medium text-slate-400">
-                    atau masuk dengan
-                  </span>
-                </div>
-
-                {/* Google Login */}
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={isLoading}
-                  className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm py-3 rounded-xl border border-slate-200 shadow-2xs transition-all hover:border-slate-300 disabled:opacity-60"
-                >
-                  <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                    />
-                  </svg>
-                  <span>Lanjutkan dengan Google</span>
-                </button>
-
-                {/* Switch to Register */}
                 <p className="text-center pt-2 text-xs text-slate-500">
                   Belum memiliki akun Marching Pose?{' '}
                   <button
@@ -544,33 +480,31 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
             </div>
           )}
 
-          {/* ============ DAFTAR AKUN (REGISTER) TAB ============ */}
           {activeTab === 'daftar' && (
             <div key="tab-daftar" className="animate-auth-tab">
-              <div className="mb-5">
-                <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
-                  Buat Akun Baru
+              <div className="mb-4">
+                <h2 className="text-2xl sm:text-[26px] font-extrabold text-slate-900 tracking-tight">
+                  Buat Akun Pelanggan
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
-                  Akses katalog pengadaan alat, booking kostum, &amp; administrasi resmi.
+                  Lengkapi data Anda untuk memesan alat drumband &amp; seragam serta memantau progres pesanan.
                 </p>
               </div>
 
-              <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-                {/* 2-Column Row: Nama Lengkap & No WA */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <form onSubmit={handleRegisterSubmit} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nama Lengkap
+                      Nama Lengkap <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         required
-                        placeholder="Anisa Rahmawati"
-                        value={regFullName}
-                        onChange={(e) => setRegFullName(e.target.value)}
+                        placeholder="Budi Santoso"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
                         className={inputBaseClass}
                       />
                     </div>
@@ -578,25 +512,25 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      No. WhatsApp <span className="font-normal text-slate-400">(Opsional)</span>
+                      No. WhatsApp Aktif <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="tel"
+                        required
                         placeholder="081234567890"
-                        value={regPhone}
-                        onChange={(e) => setRegPhone(e.target.value)}
+                        value={regPhoneWa}
+                        onChange={(e) => setRegPhoneWa(e.target.value)}
                         className={inputBaseClass}
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* Email */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Alamat Email
+                    Alamat Email <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -611,11 +545,44 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                   </div>
                 </div>
 
-                {/* 2-Column Row: Kata Sandi & Konfirmasi */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nama Sekolah / Instansi / Komunitas{' '}
+                    <span className="font-normal text-slate-400">(Opsional)</span>
+                  </label>
+                  <div className="relative">
+                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Contoh: SMAN 1 Sleman"
+                      value={regInstitutionName}
+                      onChange={(e) => setRegInstitutionName(e.target.value)}
+                      className={inputBaseClass}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Alamat Pengiriman{' '}
+                    <span className="font-normal text-slate-400">(Opsional)</span>
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <textarea
+                      rows={2}
+                      placeholder="Jl. Pandanaran No. 1, Semarang"
+                      value={regAddress}
+                      onChange={(e) => setRegAddress(e.target.value)}
+                      className={`${inputBaseClass} resize-none`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Kata Sandi
+                      Kata Sandi <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -632,18 +599,14 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                         onClick={() => setShowRegPassword(!showRegPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
                       >
-                        {showRegPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
+                        {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Konfirmasi Sandi
+                      Konfirmasi Sandi <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -670,7 +633,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                   </div>
                 </div>
 
-                {/* Password match indicator */}
                 {regConfirmPassword.length > 0 && (
                   <div
                     className={`flex items-center gap-1.5 text-[11px] font-medium ${
@@ -695,7 +657,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                   </div>
                 )}
 
-                {/* Terms */}
                 <label className="flex items-start gap-2.5 pt-0.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -706,12 +667,10 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                   <span className="text-xs text-slate-600 leading-relaxed">
                     Saya menyetujui{' '}
                     <span className="font-bold text-slate-800">Syarat &amp; Ketentuan</span> serta{' '}
-                    <span className="font-bold text-slate-800">Kebijakan Privasi</span> Marching
-                    Pose.
+                    <span className="font-bold text-slate-800">Kebijakan Privasi</span> Marching Pose.
                   </span>
                 </label>
 
-                {/* Primary Register CTA */}
                 <button
                   type="submit"
                   disabled={isLoading}
@@ -730,43 +689,6 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
                   )}
                 </button>
 
-                {/* Divider */}
-                <div className="relative py-1.5 flex items-center justify-center">
-                  <div className="w-full border-t border-slate-200" />
-                  <span className="absolute bg-white px-3 text-xs font-medium text-slate-400">
-                    atau daftar dengan
-                  </span>
-                </div>
-
-                {/* Google Sign Up */}
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={isLoading}
-                  className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm py-3 rounded-xl border border-slate-200 shadow-2xs transition-all hover:border-slate-300 disabled:opacity-60"
-                >
-                  <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                    />
-                  </svg>
-                  <span>Daftar dengan Google</span>
-                </button>
-
-                {/* Switch to Login */}
                 <p className="text-center pt-1 text-xs text-slate-500">
                   Sudah memiliki akun Marching Pose?{' '}
                   <button
@@ -782,19 +704,18 @@ export default function LoginPage({ onNavigate, onLoginSuccess, initialTab = 'ma
           )}
         </main>
 
-        {/* Bottom Subtle Trust Strip */}
         <footer className="w-full max-w-[500px] lg:max-w-none mx-auto pt-4 border-t border-slate-100 flex flex-wrap items-center justify-center lg:justify-between gap-3 text-[11px] text-slate-400 font-medium">
           <span className="flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 text-amber-600/80" />
-            BOS &amp; LPJ Compliance
+            Email Permanen &amp; Akun Aman
           </span>
           <span className="flex items-center gap-1.5">
-            <FileCheck className="w-3.5 h-3.5 text-amber-600/80" />
-            SPK Resmi &amp; Faktur Pajak
+            <MessageCircle className="w-3.5 h-3.5 text-amber-600/80" />
+            Integrasi Pesan WhatsApp Otomatis
           </span>
           <span className="flex items-center gap-1.5">
             <Award className="w-3.5 h-3.5 text-amber-600/80" />
-            Garansi QC Instrumen &amp; Kostum
+            Kualitas Workshop Terjamin
           </span>
         </footer>
       </section>

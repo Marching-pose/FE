@@ -1,310 +1,119 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Bell,
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
   Headphones,
+  LayoutDashboard,
   LogOut,
   MapPin,
   Menu,
   PackageCheck,
+  Settings,
   ShoppingBag,
   ShoppingCart,
-  Settings,
+  ChevronLeft,
+  ChevronRight,
   X,
 } from 'lucide-react';
-import { CUSTOMER_PROFILE } from '../data/customerData';
-import {
-  ORDERS_UPDATED_EVENT,
-  completeSimulatedPayment,
-  createSharedOrder,
-  getCustomerOrders,
-} from '../data/orderStore';
-import { PRODUCTS } from '../data/mockData';
-import { CUSTOMER_MARKETPLACE_PRODUCTS } from '../data/customerMarketplaceProducts';
+import { PRODUCTS, WORKSHOP_INFO } from '../data/mockData';
+import CustomerOverview from './CustomerOverview';
 import CustomerMarketplace from './CustomerMarketplace';
 import OrderHistory from './OrderHistory';
 import OrderSummaryDrawer from './OrderSummaryDrawer';
 import OrderTrackingPage from './OrderTrackingPage';
 import ProfilePage from './ProfilePage';
 import { authApi, getToken, ordersApi, setStoredUser } from '../services/api';
-
-const MARKETPLACE_PRODUCTS = [...PRODUCTS, ...CUSTOMER_MARKETPLACE_PRODUCTS];
+import { mapBackendOrderToCustomerOrder } from '../utils/mappers';
 
 const CUSTOMER_NAVIGATION = [
+  { id: 'overview', label: 'Ringkasan Akun', icon: LayoutDashboard },
   { id: 'marketplace', label: 'Marketplace Produk', icon: ShoppingBag },
-  { id: 'history', label: 'Riwayat & Repeat Order', icon: ClipboardList },
   { id: 'tracking', label: 'Pelacakan Pesanan', icon: MapPin },
+  { id: 'history', label: 'Riwayat & Repeat Order', icon: ClipboardList },
   { id: 'profile', label: 'Pengaturan Profil', icon: Settings },
 ];
 
 const getPageFromHash = () => {
   const pageId = window.location.hash.split('/')[1];
-  return CUSTOMER_NAVIGATION.some((page) => page.id === pageId) ? pageId : 'marketplace';
+  return CUSTOMER_NAVIGATION.some((page) => page.id === pageId) ? pageId : 'overview';
 };
 
-export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, products = [], onLogout }) {
+function buildProfileState(src = {}) {
+  return {
+    id: src?.id,
+    name: src?.name || 'Pelanggan',
+    email: src?.email || '',
+    phone_wa: src?.phone_wa || '',
+    institution_name: src?.institution_name || '',
+    address: src?.address || '',
+    role: src?.role || 'customer',
+  };
+}
+
+export default function CustomerDashboard({
+  customer,
+  products = PRODUCTS,
+  categories = [],
+  storeInfo = WORKSHOP_INFO,
+  onProfileUpdated,
+  onNavigate,
+  onLogout,
+}) {
   const [activePage, setActivePage] = useState(getPageFromHash);
   const [notice, setNotice] = useState('');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const buildProfileState = (src) => {
-    const isLoggedIn = Boolean(getToken());
-    const fallback = isLoggedIn ? {} : CUSTOMER_PROFILE;
-    return {
-      ...fallback,
-      ...src,
-      contactName: src?.contactName || src?.name || fallback.contactName || 'Pelanggan',
-      origin: src?.origin || fallback.origin || 'Yogyakarta',
-      whatsapp: src?.whatsapp || src?.phone_wa || src?.phone || fallback.whatsapp || '',
-      address: src?.address || fallback.address || '',
-    };
-  };
-
   const [profile, setProfile] = useState(() => buildProfileState(customer));
-  const [deliveryAddress, setDeliveryAddress] = useState(() => buildProfileState(customer).address);
-  const [cart, setCart] = useState([]);
-  const [orders, setOrders] = useState(() => (getToken() ? [] : getCustomerOrders()));
+  const [cart, setCart] = useState([]); // [{ id, quantity, customer_notes }]
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [selectedTrackingOrderId, setSelectedTrackingOrderId] = useState(null);
+  const [isOrderSummaryOpen, setIsOrderSummaryOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  const showNotice = useCallback((message) => {
+    setNotice(message);
+    window.setTimeout(() => setNotice(''), 4000);
+  }, []);
+
+  const refreshOrders = useCallback(async () => {
+    if (!getToken()) return [];
+    setOrdersLoading(true);
+    try {
+      const res = await ordersApi.getOrders({ limit: 50 });
+      if (Array.isArray(res?.data)) {
+        const mapped = res.data.map(mapBackendOrderToCustomerOrder);
+        setOrders(mapped);
+        return mapped;
+      }
+      return [];
+    } catch {
+      return [];
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const nextProfile = buildProfileState(customer);
-    setProfile(nextProfile);
-    setDeliveryAddress(nextProfile.address);
+    if (customer) {
+      setProfile(buildProfileState(customer));
+    }
   }, [customer]);
 
   useEffect(() => {
     if (!getToken()) return;
-    ordersApi
-      .getOrders({ limit: 50 })
+    authApi
+      .me()
       .then((res) => {
-        if (Array.isArray(res?.data)) {
-          const statusTypeMap = {
-            menunggu_dp: 'pending',
-            dalam_produksi: 'progress',
-            siap_kirim: 'progress',
-            selesai: 'complete',
-            dibatalkan: 'cancelled',
-          };
-          const statusLabelMap = {
-            menunggu_dp: 'Menunggu DP',
-            dalam_produksi: 'Sedang Produksi',
-            siap_kirim: 'Siap Kirim',
-            selesai: 'Selesai',
-            dibatalkan: 'Dibatalkan',
-          };
-          const mapped = res.data.map((o) => ({
-            id: o.order_code || String(o.id),
-            backendId: o.id,
-            orderStatus: o.order_status,
-            date: o.created_at
-              ? new Date(o.created_at).toLocaleDateString('id-ID', {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })
-              : '-',
-            school: customer?.institution_name || customer?.school || '-',
-            status: statusLabelMap[o.order_status] || o.order_status,
-            statusType: statusTypeMap[o.order_status] || 'pending',
-            category: 'Pesanan',
-            title: `Pesanan ${o.order_code}`,
-            description: `${o.items_count || 1} item pesanan · Skema: ${
-              o.payment_scheme === 'dp_50' ? 'DP 50%' : 'Pelunasan'
-            }`,
-            image: '/costumes/seragam-pasukan-drumband.jpg',
-            total: Number(o.final_total ?? o.estimated_total ?? 0),
-            dpAmount: Number(o.estimated_dp_amount ?? 0),
-            itemsCount: Number(o.items_count || 1),
-            items: `${o.items_count || 1} unit`,
-            canRepeat: o.order_status === 'selesai',
-          }));
-          setOrders(mapped);
+        const user = res?.data?.user;
+        if (user) {
+          setProfile(buildProfileState(user));
+          setStoredUser(user);
         }
       })
-      .catch(() => {
-        // Keep empty orders if request fails while logged in
-      });
-  }, [customer]);
-  const [isOrderSummaryOpen, setIsOrderSummaryOpen] = useState(false);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const activeNavIndex = Math.max(
-    0,
-    CUSTOMER_NAVIGATION.findIndex((item) => item.id === activePage)
-  );
+      .catch(() => {});
 
-  const marketplaceProducts = products.length > 0 ? products : MARKETPLACE_PRODUCTS;
-
-  const cartItems = cart
-    .map((item) => ({
-      ...item,
-      product: marketplaceProducts.find((product) => product.id === item.id),
-    }))
-    .filter((item) => item.product);
-  const cartItemCount = cartItems.reduce((total, item) => total + item.quantity, 0);
-
-  const addToCart = (product) => {
-    setCart((items) => {
-      const existingItem = items.find((item) => item.id === product.id);
-      if (existingItem) {
-        return items.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-        );
-      }
-      return [...items, { id: product.id, quantity: 1 }];
-    });
-    showNotice(`${product.title} ditambahkan ke ringkasan pesanan.`);
-  };
-
-  const updateCartQuantity = (productId, quantity) => {
-    setCart((items) =>
-      items.map((item) =>
-        item.id === productId ? { ...item, quantity: Math.max(1, quantity) } : item
-      )
-    );
-  };
-
-  const removeCartItem = (productId) => {
-    setCart((items) => items.filter((item) => item.id !== productId));
-  };
-
-  useEffect(() => {
-    if (getToken()) return;
-    const refreshOrders = () => setOrders(getCustomerOrders());
-    window.addEventListener(ORDERS_UPDATED_EVENT, refreshOrders);
-    window.addEventListener('storage', refreshOrders);
-    return () => {
-      window.removeEventListener(ORDERS_UPDATED_EVENT, refreshOrders);
-      window.removeEventListener('storage', refreshOrders);
-    };
-  }, []);
-
-  const handleCreateOrder = async ({
-    cartItems: orderedItems,
-    itemCount: totalUnits,
-    orderType,
-    paymentPlan,
-    paymentMethod,
-    duration,
-    eventDate,
-    notes,
-    rentalTotal,
-    dpAmount,
-  }) => {
-    const firstItem = orderedItems[0]?.product;
-    const extraCount = orderedItems.length - 1;
-    const orderTitle = extraCount > 0
-      ? `${firstItem?.title || 'Pesanan'} (+${extraCount} produk lainnya)`
-      : firstItem?.title || 'Pesanan Baru';
-    const itemSummary = orderedItems
-      .map(({ product, quantity }) => `${product.title} (${quantity} ${product.priceUnit})`)
-      .join(', ');
-    const paymentSchemeLabel = paymentPlan === 'dp' ? 'DP 50%' : 'Pelunasan (Full)';
-    const formattedDate = eventDate
-      ? new Date(`${eventDate}T00:00:00`).toLocaleDateString('id-ID', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })
-      : new Date().toLocaleDateString('id-ID', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        });
-
-    let backendOrder = null;
-    const hasNumericProductIds = orderedItems.every(({ product }) => Number.isInteger(Number(product.id)) && Number(product.id) > 0);
-    if (getToken() && hasNumericProductIds) {
-      try {
-        const res = await ordersApi.createOrder({
-          recipient_name: profile.contactName || profile.name || 'Pemesan',
-          recipient_phone: profile.whatsapp || '081234567890',
-          shipping_address: deliveryAddress || profile.address || 'Alamat Pengiriman',
-          payment_scheme: paymentPlan === 'dp' ? 'dp_50' : 'full_payment',
-          items: orderedItems.map(({ product, quantity }) => ({
-            product_id: Number(product.id),
-            quantity,
-            customer_notes: notes || undefined,
-          })),
-        });
-        backendOrder = res?.data?.order || null;
-        if (res?.data?.wa_url) {
-          window.open(res.data.wa_url, '_blank');
-          if (backendOrder?.id) {
-            ordersApi.waRedirect(backendOrder.id).catch(() => {});
-          }
-        }
-      } catch (err) {
-        showNotice(err.message || 'Gagal menyimpan pesanan ke server, disimpan sementara di sesi.');
-      }
-
-      const newOrder = {
-        id: backendOrder?.order_code || `HRM-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`,
-        backendId: backendOrder?.id,
-        orderStatus: backendOrder?.order_status || 'menunggu_dp',
-        date: formattedDate,
-        school: profile.school,
-        status: 'Menunggu DP',
-        statusType: 'pending',
-        category: orderType === 'sewa' ? 'Sewa' : 'Pembelian',
-        title: orderTitle,
-        description: `${itemSummary}. Skema: ${paymentSchemeLabel} via ${paymentMethod}${
-          orderType === 'sewa' ? ` (${duration} hari)` : ''
-        }.${notes ? ` Catatan: ${notes}` : ''}`,
-        image: firstItem?.image || '/costumes/seragam-pasukan-drumband.jpg',
-        total: backendOrder ? Number(backendOrder.estimated_total || 0) : rentalTotal,
-        dpAmount: backendOrder ? Number(backendOrder.estimated_dp_amount || 0) : dpAmount,
-        paymentPlan,
-        paymentMethod,
-        itemsCount: totalUnits,
-        items: `${totalUnits} unit`,
-        canRepeat: false,
-      };
-      setOrders((prev) => [newOrder, ...prev]);
-    } else {
-      createSharedOrder({
-        cartItems: orderedItems,
-        itemCount: totalUnits,
-        orderType,
-        paymentPlan,
-        paymentMethod,
-        duration,
-        eventDate,
-        notes,
-        rentalTotal,
-        dpAmount,
-        profile,
-        deliveryAddress,
-      });
-      setOrders(getCustomerOrders());
-    }
-
-    setCart([]);
-    setIsOrderSummaryOpen(false);
-    navigateToPage('history');
-    showNotice('Pesanan dikonfirmasi via WhatsApp, masuk riwayat & diteruskan ke Admin.');
-  };
-
-  const handlePayOrder = (orderId, paymentData) => {
-    if (getToken()) {
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === orderId
-            ? {
-                ...order,
-                orderStatus: 'dalam_produksi',
-                status: 'Sedang Produksi',
-                statusType: 'progress',
-              }
-            : order
-        )
-      );
-    } else {
-      completeSimulatedPayment(orderId, paymentData);
-      setOrders(getCustomerOrders());
-    }
-    showNotice(`Pembayaran simulasi via ${paymentData.paymentMethod} berhasil! Pesanan masuk tahap produksi.`);
-  };
+    refreshOrders();
+  }, [refreshOrders]);
 
   useEffect(() => {
     const syncPageFromHash = () => {
@@ -333,19 +142,155 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
     if (window.location.hash !== nextHash) window.location.hash = nextHash;
   };
 
-  const showNotice = (message) => {
-    setNotice(message);
-    window.setTimeout(() => setNotice(''), 3500);
+  const activeNavIndex = Math.max(
+    0,
+    CUSTOMER_NAVIGATION.findIndex((item) => item.id === activePage)
+  );
+
+  const marketplaceProducts = products.length > 0 ? products : PRODUCTS;
+
+  const cartItems = cart
+    .map((item) => ({
+      ...item,
+      product: marketplaceProducts.find((product) => String(product.id) === String(item.id)),
+    }))
+    .filter((item) => item.product);
+  const cartItemCount = cartItems.reduce((total, item) => total + item.quantity, 0);
+
+  const addToCart = (product) => {
+    if (product?.is_available === false) {
+      showNotice('Produk sedang tidak tersedia.');
+      return;
+    }
+    setCart((items) => {
+      const existingItem = items.find((item) => String(item.id) === String(product.id));
+      if (existingItem) {
+        return items.map((item) =>
+          String(item.id) === String(product.id)
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
+      }
+      return [...items, { id: product.id, quantity: 1, customer_notes: '' }];
+    });
+    showNotice(`${product.title} ditambahkan ke ringkasan pesanan.`);
+  };
+
+  const updateCartQuantity = (productId, quantity) => {
+    setCart((items) =>
+      items.map((item) =>
+        String(item.id) === String(productId)
+          ? { ...item, quantity: Math.max(1, quantity) }
+          : item
+      )
+    );
+  };
+
+  const updateCartItemNotes = (productId, customer_notes) => {
+    setCart((items) =>
+      items.map((item) =>
+        String(item.id) === String(productId) ? { ...item, customer_notes } : item
+      )
+    );
+  };
+
+  const removeCartItem = (productId) => {
+    setCart((items) => items.filter((item) => String(item.id) !== String(productId)));
+  };
+
+  const handleCreateOrder = async (payload) => {
+    const res = await ordersApi.createOrder(payload);
+    const createdOrder = res?.data?.order;
+    const waUrl = res?.data?.wa_url;
+
+    if (waUrl) {
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      if (createdOrder?.id) {
+        ordersApi.waRedirect(createdOrder.id).catch(() => {});
+      }
+    }
+
+    await refreshOrders();
+    setCart([]);
+    setIsOrderSummaryOpen(false);
+    if (createdOrder) {
+      setSelectedTrackingOrderId(createdOrder.order_code || String(createdOrder.id));
+    }
+    navigateToPage('tracking');
+    showNotice(
+      `Pesanan ${createdOrder?.order_code || ''} berhasil disimpan dan diarahkan ke WhatsApp.`
+    );
+  };
+
+  const handleRepeatOrder = async (order) => {
+    if (!order?.backendId) return;
+    try {
+      const res = await ordersApi.repeatOrder(order.backendId);
+      const repeatedOrder = res?.data?.order;
+      const waUrl = res?.data?.wa_url;
+
+      if (waUrl) {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        if (repeatedOrder?.id) {
+          ordersApi.waRedirect(repeatedOrder.id).catch(() => {});
+        }
+      }
+
+      await refreshOrders();
+      if (repeatedOrder) {
+        setSelectedTrackingOrderId(repeatedOrder.order_code || String(repeatedOrder.id));
+      }
+      showNotice(
+        `Repeat order ${repeatedOrder?.order_code || ''} berhasil dibuat & siap dikonfirmasi via WhatsApp.`
+      );
+    } catch (err) {
+      showNotice(err.message || 'Gagal membuat repeat order.');
+    }
+  };
+
+  const handleSaveProfile = async (updatedForm) => {
+    const res = await authApi.updateMe({
+      name: updatedForm.name.trim(),
+      phone_wa: updatedForm.phone_wa.trim(),
+      institution_name: updatedForm.institution_name.trim(),
+      address: updatedForm.address.trim(),
+    });
+    const updatedUser = res?.data?.user || {
+      ...profile,
+      name: updatedForm.name.trim(),
+      phone_wa: updatedForm.phone_wa.trim(),
+      institution_name: updatedForm.institution_name.trim(),
+      address: updatedForm.address.trim(),
+    };
+    setProfile(buildProfileState(updatedUser));
+    setStoredUser(updatedUser);
+    onProfileUpdated?.(updatedUser);
+    showNotice('Perubahan profil berhasil disimpan ke server.');
+  };
+
+  const handleTrackOrder = (order) => {
+    setSelectedTrackingOrderId(order.orderCode || order.id);
+    navigateToPage('tracking');
   };
 
   const renderPage = () => {
+    if (activePage === 'overview') {
+      return (
+        <CustomerOverview
+          profile={profile}
+          orders={orders}
+          onNavigatePage={navigateToPage}
+          onTrackOrder={handleTrackOrder}
+        />
+      );
+    }
+
     if (activePage === 'marketplace') {
       return (
         <CustomerMarketplace
           products={marketplaceProducts}
-          cartItemCount={cartItemCount}
+          categories={categories}
           onAddToCart={addToCart}
-          onOpenOrderSummary={() => setIsOrderSummaryOpen(true)}
         />
       );
     }
@@ -354,7 +299,10 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
       return (
         <OrderTrackingPage
           orders={orders}
+          selectedOrderId={selectedTrackingOrderId}
+          onSelectOrder={setSelectedTrackingOrderId}
           customer={profile}
+          storeInfo={storeInfo}
           onBrowseCatalog={() => navigateToPage('marketplace')}
         />
       );
@@ -364,28 +312,9 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
       return (
         <ProfilePage
           customer={profile}
-          onSave={async (updatedProfile) => {
-            setProfile(updatedProfile);
-            setDeliveryAddress(updatedProfile.address);
-            if (getToken()) {
-              try {
-                const res = await authApi.updateMe({
-                  name: updatedProfile.contactName || updatedProfile.name,
-                  institution_name: updatedProfile.school,
-                  phone_wa: updatedProfile.whatsapp,
-                  address: updatedProfile.address,
-                });
-                if (res?.data?.user) setStoredUser(res.data.user);
-                showNotice('Perubahan profil berhasil disimpan ke server.');
-                return;
-              } catch (err) {
-                showNotice(err.message || 'Profil disimpan lokal (gagal sinkron ke server).');
-                return;
-              }
-            }
-            showNotice('Perubahan profil tersimpan di sesi ini.');
-          }}
-          onCancel={() => navigateToPage('history')}
+          onSave={handleSaveProfile}
+          onNotice={showNotice}
+          onCancel={() => navigateToPage('overview')}
         />
       );
     }
@@ -393,28 +322,18 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
     return (
       <OrderHistory
         orders={orders}
-        onRepeatOrder={async (order) => {
-          if (getToken() && order?.backendId) {
-            try {
-              const res = await ordersApi.repeatOrder(order.backendId);
-              if (res?.data?.wa_url) window.open(res.data.wa_url, '_blank');
-              showNotice('Repeat order berhasil dibuat & siap dikonfirmasi via WhatsApp.');
-              return;
-            } catch (err) {
-              showNotice(err.message || 'Gagal membuat repeat order.');
-              return;
-            }
-          }
-          showNotice('Pesanan ulang siap dikonsultasikan dengan tim kami.');
-        }}
-        onPayOrder={handlePayOrder}
+        isLoading={ordersLoading}
+        onRepeatOrder={handleRepeatOrder}
+        onTrackOrder={handleTrackOrder}
+        storeInfo={storeInfo}
       />
     );
   };
 
+  const waNumber = storeInfo?.whatsappNumber || WORKSHOP_INFO.whatsappNumber;
+
   return (
     <div className="customer-dashboard min-h-screen bg-[#f6f8fb] font-sans text-slate-800">
-      {/* Desktop Collapsible Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-navy-700 bg-navy-900 py-5 text-white transition-all duration-300 lg:flex ${
           isSidebarOpen ? 'w-64 px-4' : 'w-20 px-3'
@@ -430,11 +349,16 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
           {isSidebarOpen ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         </button>
 
-        <a
-          href="#"
-          className={`mb-8 flex items-center gap-3 ${isSidebarOpen ? 'px-2' : 'justify-center px-0'}`}
+        <button
+          type="button"
+          onClick={() => onNavigate?.('landing')}
+          className={`mb-8 flex items-center gap-3 text-left ${isSidebarOpen ? 'px-2' : 'justify-center px-0'}`}
         >
-          <img src="/logo.jpg" alt="Marching Pose" className="h-10 w-10 shrink-0 rounded-xl border-2 border-gold-400 object-cover" />
+          <img
+            src="/logo.jpg"
+            alt="Marching Pose"
+            className="h-10 w-10 shrink-0 rounded-xl border-2 border-gold-400 object-cover"
+          />
           {isSidebarOpen && (
             <span className="min-w-0">
               <strong className="block truncate text-sm font-extrabold text-white">Marching Pose</strong>
@@ -444,7 +368,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
               </small>
             </span>
           )}
-        </a>
+        </button>
 
         {isSidebarOpen && (
           <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
@@ -457,7 +381,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
             style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
             className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           />
-          {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon, badge }) => (
+          {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -472,20 +396,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
-              {isSidebarOpen && (
-                <>
-                  <span className="flex-1 truncate">{label}</span>
-                  {badge && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[8px] font-extrabold ${
-                        activePage === id ? 'bg-navy-900 text-gold-300' : 'bg-gold-500/20 text-gold-300'
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  )}
-                </>
-              )}
+              {isSidebarOpen && <span className="flex-1 truncate">{label}</span>}
             </button>
           ))}
         </nav>
@@ -497,15 +408,17 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
             }`}
           >
             <div
-              title={!isSidebarOpen ? `${profile.contactName} (${profile.origin || 'Pelanggan'})` : undefined}
+              title={!isSidebarOpen ? `${profile.name} (Pelanggan)` : undefined}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900"
             >
-              {(profile.contactName || 'P').slice(0, 1).toUpperCase()}
+              {(profile.name || 'P').slice(0, 1).toUpperCase()}
             </div>
             {isSidebarOpen && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-extrabold text-white">{profile.contactName}</p>
-                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.origin || 'Pelanggan'}</p>
+                <p className="truncate text-xs font-extrabold text-white">{profile.name}</p>
+                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">
+                  {profile.institution_name || 'Pelanggan'}
+                </p>
               </div>
             )}
             {onLogout && (
@@ -523,7 +436,6 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
         </div>
       </aside>
 
-      {/* Mobile Slide-Over Sidebar */}
       {isMobileSidebarOpen && (
         <div
           className="fixed inset-0 z-40 flex bg-slate-950/50 backdrop-blur-xs lg:hidden"
@@ -534,8 +446,19 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
         >
           <aside className="flex h-full w-64 flex-col border-r border-navy-700 bg-navy-900 px-4 py-5 text-white shadow-2xl">
             <div className="mb-6 flex items-center justify-between px-1">
-              <a href="#" className="flex items-center gap-2.5">
-                <img src="/logo.jpg" alt="Marching Pose" className="h-9 w-9 rounded-xl border-2 border-gold-400 object-cover" />
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileSidebarOpen(false);
+                  onNavigate?.('landing');
+                }}
+                className="flex items-center gap-2.5 text-left"
+              >
+                <img
+                  src="/logo.jpg"
+                  alt="Marching Pose"
+                  className="h-9 w-9 rounded-xl border-2 border-gold-400 object-cover"
+                />
                 <span>
                   <strong className="block text-sm font-extrabold text-white">Marching Pose</strong>
                   <small className="block text-[9px] font-bold uppercase leading-tight tracking-wider text-gold-300">
@@ -543,7 +466,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
                     <span className="block">Yogyakarta</span>
                   </small>
                 </span>
-              </a>
+              </button>
               <button
                 type="button"
                 aria-label="Tutup menu"
@@ -563,7 +486,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
                 style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
                 className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               />
-              {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon, badge }) => (
+              {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
@@ -579,15 +502,6 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="flex-1">{label}</span>
-                  {badge && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[8px] font-extrabold ${
-                        activePage === id ? 'bg-navy-900 text-gold-300' : 'bg-gold-500/20 text-gold-300'
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  )}
                 </button>
               ))}
             </nav>
@@ -595,11 +509,13 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
             <div className="mt-auto pt-4">
               <div className="flex items-center gap-3 rounded-2xl border border-navy-700 bg-navy-800 p-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900">
-                  {(profile.contactName || 'P').slice(0, 1).toUpperCase()}
+                  {(profile.name || 'P').slice(0, 1).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-extrabold text-white">{profile.contactName}</p>
-                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{profile.origin || 'Pelanggan'}</p>
+                  <p className="truncate text-xs font-extrabold text-white">{profile.name}</p>
+                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">
+                    {profile.institution_name || 'Pelanggan'}
+                  </p>
                 </div>
                 {onLogout && (
                   <button
@@ -636,18 +552,22 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
               <img src="/logo.jpg" alt="" className="h-8 w-8 rounded-lg object-cover lg:hidden" />
               <div>
                 <p className="text-[10px] font-semibold text-slate-400">
-                  Portal Pelanggan / {profile.origin || 'Pelanggan'}
+                  Portal Pelanggan / {profile.institution_name || 'Akun Pelanggan'}
                 </p>
                 <h1 className="truncate text-sm font-extrabold text-navy-900 sm:text-base">
-                  Selamat Datang, {profile.contactName.split(' ').slice(-2).join(' ')}
+                  Selamat Datang, {profile.name}
                 </h1>
               </div>
             </div>
             <div className="flex items-center gap-2.5">
-              <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-bold text-navy-800 sm:flex">
+              <button
+                type="button"
+                onClick={() => navigateToPage('history')}
+                className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-bold text-navy-800 transition hover:bg-slate-100 sm:flex"
+              >
                 <PackageCheck className="h-3.5 w-3.5 text-navy-700" />
-                Semua pesanan Anda
-              </div>
+                {orders.length} Pesanan
+              </button>
               <button
                 type="button"
                 onClick={() => setIsOrderSummaryOpen(true)}
@@ -663,7 +583,7 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
                 )}
               </button>
               <a
-                href="https://wa.me/6281251316106"
+                href={`https://wa.me/${waNumber}`}
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Butuh bantuan? Hubungi via WhatsApp"
@@ -672,14 +592,6 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
               >
                 <Headphones className="h-4 w-4" />
               </a>
-              <button
-                type="button"
-                aria-label="Notifikasi"
-                className="relative rounded-lg border border-slate-200 bg-slate-50 p-2 text-navy-900 transition hover:bg-slate-100"
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
-              </button>
             </div>
           </div>
         </header>
@@ -708,9 +620,9 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
         onClose={() => setIsOrderSummaryOpen(false)}
         cartItems={cartItems}
         itemCount={cartItemCount}
-        deliveryAddress={deliveryAddress}
-        onDeliveryAddressChange={setDeliveryAddress}
+        profile={profile}
         onUpdateQuantity={updateCartQuantity}
+        onUpdateItemNotes={updateCartItemNotes}
         onRemoveItem={removeCartItem}
         onSubmitOrder={handleCreateOrder}
         onNotice={showNotice}
@@ -757,7 +669,10 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
       )}
 
       {notice && (
-        <div role="status" className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl bg-navy-900 px-4 py-3 text-xs font-semibold text-white shadow-xl">
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl bg-navy-900 px-4 py-3 text-xs font-semibold text-white shadow-xl"
+        >
           {notice}
         </div>
       )}

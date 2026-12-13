@@ -1,101 +1,142 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AtSign,
   Building2,
+  Camera,
   CheckCircle2,
-  Crosshair,
-  Download,
   ExternalLink,
+  KeyRound,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   Navigation,
+  Phone,
   Save,
   Search,
   ShieldCheck,
   UserRound,
   X,
 } from 'lucide-react';
-import { CUSTOMER_PROFILE } from '../data/customerData';
-import { getToken } from '../services/api';
+import { authApi } from '../services/api';
 
 const inputClass =
   'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[11px] text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-navy-700 focus:ring-2 focus:ring-navy-900/10';
 
-export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCancel }) {
-  const buildForm = (src) => {
-    const base = getToken() ? { address: '', whatsapp: '', email: '', contactName: '', origin: '' } : CUSTOMER_PROFILE;
-    return {
-      ...base,
-      ...src,
-      contactName: src?.contactName || src?.name || base.contactName || '',
-      origin: src?.origin || src?.city || base.origin || '',
-      whatsapp: src?.whatsapp || src?.phone_wa || src?.phone || base.whatsapp || '',
-      address: src?.address || base.address || '',
-      email: src?.email || base.email || '',
-    };
-  };
+export default function ProfilePage({ customer, onSave, onNotice, onCancel }) {
+  const buildForm = (src = {}) => ({
+    name: src?.name || '',
+    institution_name: src?.institution_name || '',
+    email: src?.email || '',
+    phone_wa: src?.phone_wa || '',
+    address: src?.address || '',
+  });
 
   const [form, setForm] = useState(() => buildForm(customer));
+  const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [mapQuery, setMapQuery] = useState(() => {
-    if (customer?.latitude && customer?.longitude) {
-      return `${customer.latitude},${customer.longitude}`;
-    }
-    return customer?.address || CUSTOMER_PROFILE.address;
-  });
-  const [isLocating, setIsLocating] = useState(false);
-  const [geoMessage, setGeoMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [mapQuery, setMapQuery] = useState(() => customer?.address || 'Yogyakarta');
+
+  // Change password state (BE PATCH /auth/me/password)
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState(null);
 
   useEffect(() => {
     setForm(buildForm(customer));
+    if (customer?.address) {
+      setMapQuery(customer.address);
+    }
   }, [customer]);
 
   const updateField = (field) => (event) => {
     setForm((current) => ({ ...current, [field]: event.target.value }));
     setSaved(false);
+    setSaveError('');
   };
 
   const handleSearchAddressOnMap = () => {
-    const query = (form.address || form.origin || '').trim();
+    const query = (form.address || '').trim();
     if (!query) return;
     setMapQuery(query);
-    setGeoMessage('Peta diperbarui mengikuti alamat pengiriman.');
   };
 
-  const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setGeoMessage('Browser tidak mendukung deteksi lokasi GPS.');
+  const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery || 'Yogyakarta')}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+  const externalMapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery || 'Yogyakarta')}`;
+
+  const submitProfile = async (event) => {
+    event.preventDefault();
+    setSaveError('');
+    setSaved(false);
+
+    if (!form.name.trim() || !form.phone_wa.trim()) {
+      setSaveError('Nama lengkap dan nomor WhatsApp aktif wajib diisi.');
       return;
     }
-    setIsLocating(true);
-    setGeoMessage('');
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const lat = Number(position.coords.latitude.toFixed(6));
-        const lng = Number(position.coords.longitude.toFixed(6));
-        setForm((current) => ({ ...current, latitude: lat, longitude: lng }));
-        setMapQuery(`${lat},${lng}`);
-        setSaved(false);
-        setIsLocating(false);
-        setGeoMessage(`Titik GPS berhasil dideteksi (${lat}, ${lng}).`);
-      },
-      () => {
-        setIsLocating(false);
-        setGeoMessage('Izin lokasi ditolak atau GPS tidak tersedia. Gunakan tombol Cari di Peta.');
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+
+    setIsSaving(true);
+    try {
+      await onSave?.(form);
+      setSaved(true);
+      if (form.address.trim()) {
+        setMapQuery(form.address.trim());
+      }
+    } catch (err) {
+      setSaveError(err.errors?.[0]?.message || err.message || 'Gagal menyimpan perubahan profil.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
-  const externalMapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
-
-  const submitProfile = (event) => {
+  const handleChangePassword = async (event) => {
     event.preventDefault();
-    onSave?.(form);
-    setSaved(true);
+    setPasswordFeedback(null);
+
+    if (newPassword.length < 8 || !/[a-zA-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      setPasswordFeedback({
+        type: 'error',
+        message: 'Kata sandi baru minimal 8 karakter dan harus mengandung huruf serta angka.',
+      });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordFeedback({
+        type: 'error',
+        message: 'Konfirmasi kata sandi baru tidak cocok.',
+      });
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      await authApi.updatePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordFeedback({
+        type: 'success',
+        message: 'Kata sandi berhasil diperbarui.',
+      });
+      onNotice?.('Kata sandi akun berhasil diperbarui.');
+    } catch (err) {
+      setPasswordFeedback({
+        type: 'error',
+        message: err.errors?.[0]?.message || err.message || 'Gagal mengubah kata sandi.',
+      });
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
+
+  const filledFields = [form.name, form.phone_wa, form.institution_name, form.address].filter((v) =>
+    Boolean(v && String(v).trim())
+  ).length;
+  const completenessPercent = Math.round(((filledFields + 1) / 5) * 100);
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -107,11 +148,11 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
           <div>
             <h2 className="text-lg font-black text-white sm:text-xl">Pengaturan Profil Pelanggan</h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
-              Pastikan data pemesan, asal daerah, kontak, dan alamat pengiriman selalu sesuai untuk keperluan pesanan.
+              Kelola nama, nomor WhatsApp aktif, nama sekolah/instansi, dan alamat pengiriman yang otomatis terisi pada formulir pemesanan.
             </p>
           </div>
           <div className="flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-[9px] font-extrabold text-emerald-300">
-            <ShieldCheck className="h-4 w-4 text-emerald-300" /> Akun pelanggan terverifikasi
+            <ShieldCheck className="h-4 w-4 text-emerald-300" /> Email Permanen &amp; Terlindungi
           </div>
         </div>
       </section>
@@ -120,50 +161,116 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <p className="text-[9px] font-mono font-bold text-gold-700">01 / IDENTITAS PEMESAN &amp; ASAL DAERAH</p>
-              <h3 className="mt-1 text-xs font-extrabold text-navy-900">Informasi utama pemesan</h3>
+              <p className="text-[9px] font-mono font-bold text-gold-700">01 / PROFIL &amp; FOTO</p>
+              <h3 className="mt-1 text-xs font-extrabold text-navy-900">Identitas akun pelanggan</h3>
             </div>
-            <span className="hidden text-[9px] font-bold text-slate-400 sm:block">Profil Pemesan</span>
+            <span className="hidden text-[9px] font-bold text-slate-400 sm:block">Akun Pelanggan</span>
           </div>
-          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-[10px] font-bold text-slate-700 sm:col-span-2">
-                Nama Lengkap Pemesan *
-                <span className="relative block">
-                  <UserRound className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input required value={form.contactName} onChange={updateField('contactName')} className={`${inputClass} pl-9`} />
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+            <div className="space-y-3">
+              {/* Foto Profil Avatar + Keterangan Backend */}
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-navy-900 text-lg font-black text-amber-300 shadow-sm">
+                  {(form.name || 'P').slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-extrabold text-navy-900">Foto Profil</p>
+                  <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                    Saat ini menampilkan avatar inisial akun. Fitur unggah foto profil kustom sedang menunggu dukungan endpoint upload di Backend.
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[9px] font-bold text-slate-400">
+                  <Camera className="h-3 w-3" /> Menunggu Upload BE
                 </span>
-              </label>
-              <label className="text-[10px] font-bold text-slate-700 sm:col-span-2">
-                Asal Daerah / Kota *
-                <span className="relative block">
-                  <MapPin className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    required
-                    value={form.origin || ''}
-                    onChange={updateField('origin')}
-                    placeholder="Contoh: Sleman, D.I. Yogyakarta"
-                    className={`${inputClass} pl-9`}
-                  />
-                </span>
-              </label>
-            </div>
-            <aside className="rounded-xl bg-[#f7f9fc] p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-extrabold text-navy-900">
-                <Mail className="h-3.5 w-3.5 text-gold-700" /> Alamat Email Aktif
-              </p>
-              <p className="mt-2 break-all text-[10px] font-semibold text-slate-600">{form.email}</p>
-              <p className="mt-4 text-[9px] font-bold text-slate-500">Tingkat Kelengkapan Profil</p>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                <div className="h-full w-full rounded-full bg-emerald-500" />
               </div>
-              <p className="mt-1 text-[9px] font-bold text-emerald-700">100% (Lengkap)</p>
-              <div className="mt-4 rounded-lg border border-slate-200 bg-white p-2.5">
-                <p className="text-[9px] font-bold text-slate-600">Template BAST Dinas</p>
-                <p className="mt-1 text-[9px] text-slate-400">Format Serah Terima Alat 2025</p>
-                <button type="button" className="mt-2 flex items-center gap-1 text-[9px] font-bold text-navy-800">
-                  <Download className="h-3 w-3" /> Unduh format
-                </button>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-[10px] font-bold text-slate-700">
+                  Nama Lengkap *
+                  <span className="relative block">
+                    <UserRound className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      required
+                      value={form.name}
+                      onChange={updateField('name')}
+                      placeholder="Nama lengkap Anda"
+                      className={`${inputClass} pl-9`}
+                    />
+                  </span>
+                </label>
+
+                <label className="text-[10px] font-bold text-slate-700">
+                  Nama Sekolah / Instansi / Komunitas
+                  <span className="relative block">
+                    <Building2 className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      value={form.institution_name}
+                      onChange={updateField('institution_name')}
+                      placeholder="Contoh: SMAN 1 Sleman"
+                      className={`${inputClass} pl-9`}
+                    />
+                  </span>
+                </label>
+
+                <label className="text-[10px] font-bold text-slate-700">
+                  Alamat Email (Permanen / Terkunci)
+                  <span className="relative block">
+                    <Mail className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="email"
+                      value={form.email}
+                      readOnly
+                      disabled
+                      className={`${inputClass} cursor-not-allowed bg-slate-100 pl-9 pr-9 text-slate-500`}
+                    />
+                    <Lock className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  </span>
+                  <span className="mt-1 block text-[9px] font-normal text-slate-400">
+                    Email tidak dapat diubah demi keamanan akun.
+                  </span>
+                </label>
+
+                <label className="text-[10px] font-bold text-slate-700">
+                  Nomor Telepon / WhatsApp Aktif *
+                  <span className="relative block">
+                    <Phone className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      required
+                      type="tel"
+                      value={form.phone_wa}
+                      onChange={updateField('phone_wa')}
+                      placeholder="081234567890"
+                      className={`${inputClass} pl-9`}
+                    />
+                  </span>
+                  <span className="mt-1 block text-[9px] font-normal text-slate-400">
+                    Terisi otomatis sebagai nomor penerima saat membuat pesanan.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <aside className="rounded-xl bg-[#f7f9fc] p-3.5 border border-slate-100 flex flex-col justify-between">
+              <div>
+                <p className="flex items-center gap-1.5 text-[10px] font-extrabold text-navy-900">
+                  <Lock className="h-3.5 w-3.5 text-gold-700" /> Email Akun Terkunci
+                </p>
+                <p className="mt-1.5 break-all text-[10px] font-semibold text-slate-600">
+                  {form.email || '-'}
+                </p>
+              </div>
+              <div className="mt-4">
+                <p className="text-[9px] font-bold text-slate-500">Kelengkapan Data Profil</p>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{ width: `${completenessPercent}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-[9px] font-bold text-emerald-700">
+                  {completenessPercent}% Lengkap
+                </p>
               </div>
             </aside>
           </div>
@@ -171,59 +278,35 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
 
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="border-b border-slate-100 pb-3">
-            <p className="text-[9px] font-mono font-bold text-gold-700">02 / SALURAN KOMUNIKASI CEPAT (WHATSAPP)</p>
-            <h3 className="mt-1 text-xs font-extrabold text-navy-900">Informasi komunikasi dan notifikasi</h3>
+            <p className="text-[9px] font-mono font-bold text-gold-700">
+              02 / ALAMAT PENGIRIMAN OTOMATIS (AUTO-FILL)
+            </p>
+            <h3 className="mt-1 text-xs font-extrabold text-navy-900">Alamat tujuan pengiriman</h3>
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="text-[10px] font-bold text-slate-700">
-              Nomor WhatsApp Aktif *
-              <span className="relative block">
-                <AtSign className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input required type="tel" value={form.whatsapp} onChange={updateField('whatsapp')} className={`${inputClass} pl-9`} />
-              </span>
-              <span className="mt-1 block text-[9px] font-normal text-slate-400">Gunakan nomor aktif untuk konfirmasi pesanan.</span>
-            </label>
-            <label className="text-[10px] font-bold text-slate-700">
-              Email Kedinasan *
-              <span className="relative block">
-                <Mail className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input required type="email" value={form.email} onChange={updateField('email')} className={`${inputClass} pl-9`} />
-              </span>
-              <span className="mt-1 block text-[9px] font-normal text-slate-400">Untuk dokumen transaksi dan informasi pesanan.</span>
-            </label>
-          </div>
-          <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-[10px] leading-relaxed text-slate-600">
-            <input type="checkbox" defaultChecked className="mt-0.5 accent-[#0f2744]" />
-            <span><strong className="text-slate-800">Terima update notifikasi produksi via WhatsApp.</strong> Pembaruan status konfirmasi, pengerjaan, dan pengiriman pesanan dapat dikirim ke nomor ini.</span>
-          </label>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="border-b border-slate-100 pb-3">
-            <p className="text-[9px] font-mono font-bold text-gold-700">03 / ALAMAT PENGIRIMAN LOGISTIK &amp; EKSPEDISI</p>
-            <h3 className="mt-1 text-xs font-extrabold text-navy-900">Lokasi penerimaan pesanan</h3>
-          </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="text-[10px] font-bold text-slate-700 sm:col-span-2">
-              Alamat Lengkap Tujuan Kirim *
+          <div className="mt-4 space-y-3">
+            <label className="block text-[10px] font-bold text-slate-700">
+              Alamat Lengkap Pengiriman
               <span className="relative block">
                 <MapPin className="absolute left-3 top-3 h-3.5 w-3.5 text-slate-400" />
-                <textarea required rows="3" value={form.address} onChange={updateField('address')} className={`${inputClass} resize-y pl-9`} />
+                <textarea
+                  rows="3"
+                  value={form.address}
+                  onChange={updateField('address')}
+                  placeholder="Contoh: Jl. Pandanaran No. 1, Semarang"
+                  className={`${inputClass} resize-y pl-9`}
+                />
+              </span>
+              <span className="mt-1 block text-[9px] font-normal text-slate-400">
+                Alamat ini akan terisi otomatis (auto-fill) di formulir pemesanan dan tetap dapat diperbarui saat checkout.
               </span>
             </label>
-            <label className="text-[10px] font-bold text-slate-700 sm:col-span-2">
-              Catatan Penerima &amp; Titik Bongkar Muat
-              <input value={form.deliveryNote} onChange={updateField('deliveryNote')} className={inputClass} />
-              <span className="mt-1 block text-[9px] font-normal text-slate-400">Tambahkan petunjuk akses atau nama penerima pesanan.</span>
-            </label>
 
-            {/* Peta Lokasi Customer */}
-            <div className="sm:col-span-2 space-y-2.5 pt-1">
+            <div className="space-y-2.5 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-700">Peta Titik Lokasi Pengiriman</p>
+                  <p className="text-[10px] font-bold text-slate-700">Pratinjau Lokasi Pengiriman</p>
                   <p className="text-[9px] text-slate-400">
-                    Pastikan pin lokasi sesuai untuk memudahkan armada pengiriman &amp; penjemputan alat.
+                    Pastikan alamat sesuai untuk memudahkan pengiriman pesanan.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -232,20 +315,7 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
                     onClick={handleSearchAddressOnMap}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold text-slate-700 transition hover:bg-slate-100"
                   >
-                    <Search className="h-3 w-3 text-navy-800" /> Cari dari Alamat
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isLocating}
-                    onClick={handleUseCurrentLocation}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[9px] font-bold text-navy-900 transition hover:bg-blue-100 disabled:opacity-60"
-                  >
-                    {isLocating ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Crosshair className="h-3 w-3 text-blue-700" />
-                    )}
-                    Gunakan Lokasi Saat Ini
+                    <Search className="h-3 w-3 text-navy-800" /> Perbarui Peta dari Alamat
                   </button>
                   <a
                     href={externalMapUrl}
@@ -258,56 +328,124 @@ export default function ProfilePage({ customer = CUSTOMER_PROFILE, onSave, onCan
                 </div>
               </div>
 
-              {geoMessage && (
-                <p className="rounded-lg bg-blue-50/80 px-3 py-1.5 text-[9px] font-semibold text-navy-800">
-                  {geoMessage}
-                </p>
-              )}
-
               <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-inner">
                 <iframe
-                  title="Peta Lokasi Customer"
+                  title="Peta Alamat Pengiriman Pelanggan"
                   src={embedUrl}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
-                  className="h-64 w-full border-0 sm:h-72"
+                  className="h-56 w-full border-0 sm:h-64"
                 />
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3.5 py-2.5 text-[9px]">
-                  <div className="flex items-center gap-2 text-slate-600">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                    <span className="font-bold text-navy-900">{form.contactName}</span>
-                    {form.origin && (
-                      <>
-                        <span className="text-slate-300">•</span>
-                        <span className="font-semibold text-amber-800">{form.origin}</span>
-                      </>
-                    )}
-                    <span className="hidden text-slate-300 sm:inline">•</span>
-                    <span className="hidden truncate max-w-md text-slate-500 sm:inline">{form.address}</span>
-                  </div>
-                  {form.latitude && form.longitude && (
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-600">
-                      {form.latitude}, {form.longitude}
-                    </span>
-                  )}
-                </div>
               </div>
             </div>
           </div>
         </section>
 
+        {saveError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+            {saveError}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:px-5">
           <p className="flex items-center gap-1.5 text-[10px] text-emerald-700">
-            {saved && <><CheckCircle2 className="h-4 w-4" /> Perubahan tersimpan di sesi ini.</>}
+            {saved && (
+              <>
+                <CheckCircle2 className="h-4 w-4" /> Perubahan profil berhasil disimpan ke server.
+              </>
+            )}
           </p>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={onCancel} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-bold text-slate-600 hover:bg-slate-50">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-bold text-slate-600 hover:bg-slate-50"
+            >
               <X className="h-3.5 w-3.5" /> Batal
             </button>
-            <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-4 py-2 text-[10px] font-bold text-white shadow-sm hover:bg-navy-800">
-              <Save className="h-3.5 w-3.5" /> Simpan Perubahan Profil
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-4 py-2 text-[10px] font-bold text-white shadow-sm hover:bg-navy-800 disabled:opacity-60"
+            >
+              {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              <span>{isSaving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}</span>
             </button>
           </div>
+        </div>
+      </form>
+
+      {/* Change Password Form (BE PATCH /auth/me/password) */}
+      <form
+        onSubmit={handleChangePassword}
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 space-y-4"
+      >
+        <div className="border-b border-slate-100 pb-3">
+          <p className="text-[9px] font-mono font-bold text-gold-700">03 / KEAMANAN AKUN</p>
+          <h3 className="mt-1 text-xs font-extrabold text-navy-900">Ubah Kata Sandi</h3>
+        </div>
+
+        {passwordFeedback && (
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+              passwordFeedback.type === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-rose-200 bg-rose-50 text-rose-700'
+            }`}
+          >
+            {passwordFeedback.message}
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="text-[10px] font-bold text-slate-700">
+            Kata Sandi Saat Ini *
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Sandi lama"
+              className={inputClass}
+            />
+          </label>
+          <label className="text-[10px] font-bold text-slate-700">
+            Kata Sandi Baru *
+            <input
+              type="password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min. 8 karakter (huruf & angka)"
+              className={inputClass}
+            />
+          </label>
+          <label className="text-[10px] font-bold text-slate-700">
+            Konfirmasi Sandi Baru *
+            <input
+              type="password"
+              required
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              placeholder="Ulangi sandi baru"
+              className={inputClass}
+            />
+          </label>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={isChangingPassword}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-navy-900 bg-white px-4 py-2 text-[10px] font-bold text-navy-900 transition hover:bg-navy-900 hover:text-white disabled:opacity-60"
+          >
+            {isChangingPassword ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <KeyRound className="h-3.5 w-3.5" />
+            )}
+            <span>{isChangingPassword ? 'Memperbarui...' : 'Perbarui Kata Sandi'}</span>
+          </button>
         </div>
       </form>
     </div>

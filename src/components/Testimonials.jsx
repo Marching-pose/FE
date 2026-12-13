@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { TESTIMONIALS } from '../data/mockData';
+import { TESTIMONIALS, WORKSHOP_INFO } from '../data/mockData';
 import { storeApi } from '../services/api';
 import { mapBackendTestimonial } from '../utils/mappers';
 import {
@@ -11,10 +11,9 @@ import {
   X,
   Sparkles,
   ArrowRight,
-  Calendar,
 } from 'lucide-react';
 
-export default function Testimonials() {
+export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [testimonials, setTestimonials] = useState(TESTIMONIALS);
 
@@ -209,7 +208,9 @@ export default function Testimonials() {
               </div>
 
               <a
-                href="https://wa.me/6281251316106?text=Halo%20Ibu%20Nur%20Herwiyanti%2C%20saya%20tertarik%20dengan%20kostum%20dan%20alat%20seperti%20pada%20foto%20dokumentasi%20ini"
+                href={`https://wa.me/${storeInfo?.whatsappNumber || WORKSHOP_INFO.whatsappNumber}?text=${encodeURIComponent(
+                  'Halo Ibu Nur Herwiyanti, saya tertarik dengan kostum dan alat seperti pada dokumentasi ini.'
+                )}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs transition-colors flex-shrink-0"

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Key,
   ShieldCheck,
   Lock,
   Eye,
@@ -10,20 +9,30 @@ import {
 } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 import AdminDashboard from './AdminDashboard';
-import { authApi, clearAuthSession, getStoredUser, getToken, setStoredUser, setToken } from '../services/api';
+import {
+  authApi,
+  clearAuthSession,
+  getStoredUser,
+  getToken,
+  setStoredUser,
+  setToken,
+} from '../services/api';
 
 const ADMIN_SESSION_STORAGE_KEY = 'marchingpose_admin_session';
 
-export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
-  // Login form state
-  const [email, setEmail] = useState('owner@example.test');
+export default function AdminLoginPage({
+  onNavigate,
+  onAdminLoginSuccess,
+  storeInfo = WORKSHOP_INFO,
+  onCatalogUpdated,
+}) {
+  const [email, setEmail] = useState('');
   const [accessKey, setAccessKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [rememberSession, setRememberSession] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Require valid admin JWT session before entering Portal Admin
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     try {
       const token = getToken();
@@ -91,28 +100,28 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
     clearAuthSession();
   };
 
-  // If authenticated, render the dedicated Sisi Pemilik (Dashboard Admin - Ibu Nur Herwiyanti)
   if (isAuthenticated) {
     return (
       <AdminDashboard
         onNavigate={onNavigate}
         onLockPanel={handleLockPanel}
+        storeInfo={storeInfo}
+        onCatalogUpdated={onCatalogUpdated}
       />
     );
   }
 
-  // Gateway: Login Master Key (Lock Screen)
+  const waNumber = storeInfo?.whatsappNumber || WORKSHOP_INFO.whatsappNumber;
+
   return (
     <div className="min-h-screen bg-[#f8fafd] flex flex-col justify-between font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900 relative overflow-hidden">
-      
-      {/* Background Soft Pastel Ambient Blurs */}
       <div className="absolute top-0 left-0 w-96 h-96 bg-blue-100/40 rounded-full blur-3xl pointer-events-none -translate-x-1/3 -translate-y-1/3"></div>
       <div className="absolute bottom-0 right-0 w-96 h-96 bg-amber-100/30 rounded-full blur-3xl pointer-events-none translate-x-1/3 translate-y-1/3"></div>
 
-      {/* Top Left Navigation Button */}
       <header className="pt-6 sm:pt-8 px-6 sm:px-10 z-10">
         <button
-          onClick={() => onNavigate('login')}
+          type="button"
+          onClick={() => onNavigate('landing')}
           className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-all group"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-slate-500 group-hover:-translate-x-0.5 transition-transform" />
@@ -120,11 +129,8 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
         </button>
       </header>
 
-      {/* Main Center Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6 z-10">
         <div className="w-full max-w-[440px] bg-white rounded-3xl border border-slate-200/80 shadow-2xl shadow-slate-200/60 p-8 sm:p-10 flex flex-col items-center text-center">
-          
-          {/* Top Logo Box */}
           <div className="w-16 h-16 rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-sm flex items-center justify-center p-1 mb-4 ring-4 ring-amber-400/20">
             <img
               src="/logo.jpg"
@@ -133,32 +139,25 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
             />
           </div>
 
-          {/* Pill Badge */}
           <div className="inline-block text-[10px] font-bold uppercase tracking-widest text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200/60 mb-2.5">
             SISI PEMILIK &bull; WORKSHOP MARCHING POSE
           </div>
 
-          {/* Title */}
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-2">
             Panel Admin Ibu Nur Herwiyanti
           </h1>
 
-          {/* Description */}
           <p className="text-xs text-slate-500 leading-relaxed max-w-xs mb-6">
-            Masukkan kode akses admin atau master key untuk membuka Dashboard Performa Bisnis, Manajemen Pesanan &amp; Rekapitulasi Omzet.
+            Masuk menggunakan akun pemilik untuk membuka Dashboard Performa Bisnis, Manajemen Pesanan &amp; Rekapitulasi Omzet.
           </p>
 
-          {/* Error notification if any */}
           {errorMsg && (
             <div className="w-full mb-4 p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-600 font-semibold text-left">
               {errorMsg}
             </div>
           )}
 
-          {/* Form */}
           <form onSubmit={handleLoginSubmit} className="w-full text-left space-y-4">
-            
-            {/* Email Admin Field */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[11px] font-mono font-bold text-slate-700 uppercase">
@@ -181,7 +180,6 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
               />
             </div>
 
-            {/* Input Password Field */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[11px] font-mono font-bold text-slate-700 uppercase">
@@ -212,7 +210,6 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
               </div>
             </div>
 
-            {/* Checkbox & Forgot Key */}
             <div className="flex items-center justify-between text-xs text-slate-600 pt-0.5">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -221,41 +218,45 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
                   onChange={(e) => setRememberSession(e.target.checked)}
                   className="w-4 h-4 rounded text-[#0f2744] focus:ring-amber-500"
                 />
-                <span className="text-xs">Ingat sesi perangkat ini (7 Hari)</span>
+                <span className="text-xs">Ingat sesi perangkat ini</span>
               </label>
 
               <button
                 type="button"
-                onClick={() => alert('Master key default: 12345678\nHubungi tim IT untuk reset kunci.')}
+                onClick={() =>
+                  setErrorMsg(
+                    'Hubungi pengelola sistem atau tim teknis melalui WhatsApp resmi untuk reset kata sandi admin.'
+                  )
+                }
                 className="text-xs text-slate-500 hover:text-amber-800 hover:underline"
               >
-                Lupa Kunci?
+                Lupa Kata Sandi?
               </button>
             </div>
 
-            {/* Primary Submit Button */}
             <button
               type="submit"
               disabled={isLoading}
               className="w-full py-3.5 bg-[#0f2744] hover:bg-slate-900 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <ShieldCheck className="w-4 h-4 text-amber-400" />
-              <span>{isLoading ? 'Memvalidasi Key...' : 'Masuk ke Portal Admin'}</span>
+              <span>{isLoading ? 'Memvalidasi Akun...' : 'Masuk ke Portal Admin'}</span>
             </button>
-
           </form>
 
-          {/* Security & Support Info */}
           <div className="pt-6 mt-6 border-t border-slate-100 w-full flex flex-col items-center gap-2.5 text-[10px] text-slate-400">
             <span className="flex items-center gap-1.5 font-mono">
               <Lock className="w-3 h-3 text-slate-400" />
-              Enkripsi End-to-End SSL 256-Bit &bull; Marching Pose Internal
+              Akses Terenkripsi &bull; Marching Pose Internal
             </span>
 
             <button
+              type="button"
               onClick={() => {
-                const msg = encodeURIComponent('Halo Ibu Nur Herwiyanti, saya butuh bantuan akses master key.');
-                window.open(`https://wa.me/${WORKSHOP_INFO.whatsappNumber}?text=${msg}`, '_blank');
+                const msg = encodeURIComponent(
+                  'Halo tim teknis Marching Pose, saya membutuhkan bantuan akses akun admin.'
+                );
+                window.open(`https://wa.me/${waNumber}?text=${msg}`, '_blank', 'noopener,noreferrer');
               }}
               className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-800 font-medium transition-colors"
             >
@@ -263,17 +264,14 @@ export default function AdminLoginPage({ onNavigate, onAdminLoginSuccess }) {
               <span>Bantuan Teknis WhatsApp</span>
             </button>
           </div>
-
         </div>
       </main>
 
-      {/* Bottom Footer Text */}
       <footer className="py-6 text-center z-10">
         <span className="text-[10px] font-mono tracking-widest text-slate-400 uppercase">
           MARCHING POSE &bull; SISI PEMILIK &bull; SISTEM INTERNAL IBU NUR HERWIYANTI
         </span>
       </footer>
-
     </div>
   );
 }
