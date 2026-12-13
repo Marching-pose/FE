@@ -56,13 +56,21 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [txPage, setTxPage] = useState(1);
-  const [selectedYear, setSelectedYear] = useState(2024);
+  const [selectedYear, setSelectedYear] = useState(2025);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const notifRef = useRef(null);
   
   // Data States
+  const CUSTOM_CUSTOMERS_KEY = 'marchingpose_admin_custom_customers_v1';
   const [orders, setOrders] = useState(getAdminOrders);
-  const [customers, setCustomers] = useState(CUSTOMER_PROFILES);
+  const [customers, setCustomers] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CUSTOM_CUSTOMERS_KEY) || '[]');
+      return Array.isArray(saved) && saved.length > 0 ? [...saved, ...CUSTOMER_PROFILES] : CUSTOMER_PROFILES;
+    } catch {
+      return CUSTOMER_PROFILES;
+    }
+  });
   const [transactions, setTransactions] = useState(getAdminTransactions);
   const [notifications, setNotifications] = useState(getAdminNotifications);
   const [priceDrafts, setPriceDrafts] = useState({});
@@ -91,54 +99,24 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    if (!getToken()) return;
-    Promise.allSettled([
-      adminApi.getOrders({ limit: 50 }),
-      adminApi.getCustomers({ limit: 50 }),
-      adminApi.getPayments({ limit: 50 }),
-    ]).then(([ordersRes, customersRes, paymentsRes]) => {
-      if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value?.data) && ordersRes.value.data.length > 0) {
-        setOrders(ordersRes.value.data.map(mapBackendOrderToAdminOrder));
-      }
-      if (customersRes.status === 'fulfilled' && Array.isArray(customersRes.value?.data) && customersRes.value.data.length > 0) {
-        setCustomers(
-          customersRes.value.data.map((c) => ({
-            id: c.id,
-            schoolName: c.name || 'Pelanggan',
-            pic: c.name || 'Pelanggan',
-            origin: c.city || c.province || c.address || 'Yogyakarta',
-            phone: c.phone_wa || '-',
-            address: c.address || '-',
-            totalOrders: Number(c.orders_count || 0),
-            totalSpent: Number(c.total_spent || 0),
-            status: 'Pelanggan Aktif',
-          }))
-        );
-      }
-      if (paymentsRes.status === 'fulfilled' && Array.isArray(paymentsRes.value?.data) && paymentsRes.value.data.length > 0) {
-        setTransactions(
-          paymentsRes.value.data.map((p) => ({
-            id: `PAY-${p.id}`,
-            date: p.paid_at ? p.paid_at.split('T')[0] : '-',
-            schoolName: p.customer_name || p.order_code || 'Pelanggan',
-            description: `Pembayaran ${p.payment_type?.toUpperCase() || ''} (${p.order_code || ''})`,
-            method: p.method || 'transfer',
-            subtotal: Number(p.amount || 0),
-            tax: 0,
-            total: Number(p.amount || 0),
-            status: p.payment_type === 'pelunasan' ? 'Lunas' : 'DP 50%',
-          }))
-        );
-      }
-    });
-  }, []);
+  // Portal Admin menggunakan data asli dari data_asli.csv (adminData.js) + pesanan baru lokal (orderStore)
 
   // Filters & Search
   const [customerSearch, setCustomerSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('Semua');
   const [orderSearch, setOrderSearch] = useState('');
   const [reportPeriod, setReportPeriod] = useState('tahun');
+
+  // Modal / Form Tambah Pelanggan Baru
+  const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState({
+    name: '',
+    jenjang: 'Sekolah SMA',
+    origin: 'D.I. Yogyakarta',
+    phone: '',
+    address: '',
+    status: 'Aktif',
+  });
 
   // Modal / Form Catat Pesanan Baru
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
@@ -232,7 +210,49 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
       status: 'Sedang Produksi',
       paymentStatus: 'DP 50%',
     });
-    alert('Pesanan baru berhasil dicatat & masuk rekapitulasi omzet otomatis!');
+    alert('Pesanan baru berhasil dicatat & masuk rekap omzet otomatis!');
+  };
+
+  const handleCreateCustomer = (e) => {
+    e.preventDefault();
+    const trimmedName = newCustomer.name.trim();
+    const trimmedPhone = newCustomer.phone.trim();
+    const trimmedAddress = newCustomer.address.trim();
+    if (!trimmedName || !trimmedPhone || !trimmedAddress) return;
+
+    const createdCustomer = {
+      id: `CUST-${String(customers.length + 1).padStart(3, '0')}`,
+      schoolName: trimmedName,
+      jenjang: newCustomer.jenjang,
+      pic: trimmedName,
+      origin: newCustomer.origin.trim() || 'D.I. Yogyakarta',
+      role: newCustomer.jenjang,
+      phone: trimmedPhone,
+      address: trimmedAddress,
+      totalOrders: 0,
+      totalSpent: 0,
+      lastOrderDate: new Date().toISOString().slice(0, 10),
+      status: newCustomer.status,
+    };
+
+    try {
+      const existingCustom = JSON.parse(localStorage.getItem(CUSTOM_CUSTOMERS_KEY) || '[]');
+      const nextCustom = [createdCustomer, ...(Array.isArray(existingCustom) ? existingCustom : [])];
+      localStorage.setItem(CUSTOM_CUSTOMERS_KEY, JSON.stringify(nextCustom));
+    } catch {
+      // ignore storage errors
+    }
+
+    setCustomers((prev) => [createdCustomer, ...prev]);
+    setIsCustomerModalOpen(false);
+    setNewCustomer({
+      name: '',
+      jenjang: 'Sekolah SMA',
+      origin: 'D.I. Yogyakarta',
+      phone: '',
+      address: '',
+      status: 'Aktif',
+    });
   };
 
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
@@ -310,6 +330,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
     const matchSearch =
       c.schoolName.toLowerCase().includes(customerSearch.toLowerCase()) ||
       c.pic.toLowerCase().includes(customerSearch.toLowerCase()) ||
+      (c.origin || '').toLowerCase().includes(customerSearch.toLowerCase()) ||
       c.address.toLowerCase().includes(customerSearch.toLowerCase());
     return matchSearch;
   });
@@ -320,8 +341,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
   const pageStartIdx = (safeTxPage - 1) * TX_PER_PAGE;
   const pageEndIdx = safeTxPage * TX_PER_PAGE;
 
-  // Data Ringkasan Bisnis per Tahun (2015 - 2026) + sinkronisasi potongan data live
-  const baseYearInfo = YEARLY_SALES_BY_YEAR[selectedYear] || YEARLY_SALES_BY_YEAR[2024];
+  // Data Ringkasan Bisnis per Tahun (2025 - 2026) + sinkronisasi potongan data live
+  const baseYearInfo = YEARLY_SALES_BY_YEAR[selectedYear] || YEARLY_SALES_BY_YEAR[2025] || Object.values(YEARLY_SALES_BY_YEAR)[0];
   const liveYearTransactions = transactions.filter((trx) => String(trx.date || '').startsWith(String(selectedYear)));
   const liveYearOrders = orders.filter((ord) => String(ord.eventDate || ord.date || '').includes(String(selectedYear)));
 
@@ -329,10 +350,10 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
     const monthNum = String(mIdx + 1).padStart(2, '0');
     const prefix = `${selectedYear}-${monthNum}`;
     const extraTxOmzet = liveYearTransactions
-      .filter((t) => String(t.date || '').startsWith(prefix) && !String(t.id || '').startsWith('INV-2024-'))
+      .filter((t) => !t.isHistorical && String(t.date || '').startsWith(prefix))
       .reduce((sum, t) => sum + Number(t.total || 0), 0);
     const extraOrdersCount = liveYearOrders.filter(
-      (o) => String(o.eventDate || '').startsWith(prefix) && !String(o.id || '').startsWith('ORD-2024-')
+      (o) => !o.isHistorical && String(o.eventDate || '').startsWith(prefix)
     ).length;
 
     return {
@@ -350,12 +371,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
     (best, cur) => (cur.omzet > best.omzet ? cur : best),
     yearMonths[0]
   );
-  const yearCustomerCount =
-    selectedYear >= 2024 ? Math.max(baseYearInfo.customersCount, customers.length) : baseYearInfo.customersCount;
-  const yearTopCustomers =
-    selectedYear >= 2024
-      ? customers.slice(0, 3).map((c) => c.pic || c.schoolName || 'Pelanggan')
-      : baseYearInfo.topCustomers;
+  const yearCustomerCount = baseYearInfo.customersCount;
+  const yearTopCustomers = baseYearInfo.topCustomers;
   const selectedYearIdx = AVAILABLE_YEARS.indexOf(selectedYear);
 
   const handleExportExcel = () => {
@@ -365,7 +382,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
       Tanggal: trx.date,
       'Nama Pemesan': trx.schoolName,
       'Deskripsi Pesanan': trx.description,
-      'Metode Pembayaran': trx.method,
+      'Keterangan Order': trx.method,
       'Nominal Final (Rp)': Number(trx.total || 0),
       Status: trx.status,
     }));
@@ -773,10 +790,10 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                 <div>
                   <span className="text-xs text-slate-500 font-semibold block">Manajemen Pesanan</span>
                   <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
-                    {totalPesananAktif} Pesanan Aktif
+                    {orders.length} Total Pesanan
                   </span>
                   <span className="text-[11px] text-blue-700 font-bold flex items-center gap-1 mt-1">
-                    <span>Kelola SPK &amp; status produksi</span>
+                    <span>{totalPesananAktif} aktif &middot; {orders.length - totalPesananAktif} selesai</span>
                     <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </div>
@@ -814,7 +831,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                     Visualisasi Grafik Penjualan Bulanan ({selectedYear})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Ringkasan hasil per bulan (Jan&ndash;Des) dari potongan data Profil Pelanggan, Total Pesanan &amp; Rekap Penjualan (2015&ndash;2026).
+                    Ringkasan hasil per bulan (Jan&ndash;Des) dari data asli Profil Pelanggan, Total Pesanan &amp; Rekap Penjualan (2025&ndash;2026).
                   </p>
                 </div>
 
@@ -950,7 +967,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                   Basis Data Terpusat
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                  Profil Pemesan &amp; Pelanggan
+                  Profil Pelanggan
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Rekapitulasi riwayat kontak, asal daerah, alamat pengiriman, dan riwayat pesanan pelanggan.
@@ -960,7 +977,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
               {/* Action */}
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => alert('Fitur tambah data pelanggan baru.')}
+                  type="button"
+                  onClick={() => setIsCustomerModalOpen(true)}
                   className="px-4 py-2 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
@@ -1021,7 +1039,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
 
                       <td className="py-3.5 px-4 text-center">
                         <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-bold">
-                          {cust.totalOrders}x Sewa
+                          {cust.totalOrders}x Pesanan
                         </span>
                       </td>
 
@@ -1040,13 +1058,6 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                             className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors"
                           >
                             <MessageCircle className="w-4 h-4 fill-emerald-600" />
-                          </button>
-                          <button
-                            onClick={() => alert(`Detail riwayat pemesanan untuk ${cust.schoolName}`)}
-                            title="Lihat Detail Riwayat"
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-                          >
-                            <Eye className="w-4 h-4" />
                           </button>
                         </div>
                       </td>
@@ -1089,8 +1100,8 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
             </div>
 
             {/* Filter Pesanan */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-              <div className="relative w-full sm:w-80">
+            <div className="flex flex-col sm:flex-row items-center gap-3 text-xs w-full">
+              <div className="relative w-full sm:flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1101,21 +1112,28 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-                {['Semua', 'Menunggu', 'Menunggu Persetujuan', 'Menunggu Pembayaran', 'Sedang Produksi', 'Fitting Workshop', 'Siap Kirim', 'Selesai'].map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setOrderStatusFilter(st)}
-                    className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-all flex-shrink-0 ${
-                      orderStatusFilter === st
-                        ? 'bg-[#0f2744] text-white shadow-2xs'
-                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
+              <div className="w-full sm:w-64">
+                <select
+                  aria-label="Filter Status Pesanan"
+                  value={orderStatusFilter}
+                  onChange={(e) => setOrderStatusFilter(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                >
+                  {[
+                    'Semua',
+                    'Menunggu',
+                    'Menunggu Persetujuan',
+                    'Menunggu Pembayaran',
+                    'Sedang Produksi',
+                    'Fitting Workshop',
+                    'Siap Kirim',
+                    'Selesai',
+                  ].map((st) => (
+                    <option key={st} value={st}>
+                      Status: {st}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -1332,7 +1350,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900">
-                  Rincian Transaksi Penjualan &amp; Persewaan Terkini
+                  Rincian Transaksi Penjualan Terkini
                 </h3>
                 <span className="text-xs text-slate-500">
                   {transactions.length} Transaksi Tercatat
@@ -1347,7 +1365,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                       <th className="py-3 px-4">Tanggal</th>
                       <th className="py-3 px-4">Nama Pemesan</th>
                       <th className="py-3 px-4">Deskripsi Pesanan</th>
-                      <th className="py-3 px-4">Metode Pembayaran</th>
+                      <th className="py-3 px-4">Keterangan Order</th>
                       <th className="py-3 px-4 text-right">Nominal Final</th>
                       <th className="py-3 px-4 text-center">Status</th>
                       <th className="py-3 px-4 text-center print:hidden">Aksi</th>
@@ -1630,6 +1648,144 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
         </div>
       )}
 
+      {/* 5B. MODAL TAMBAH DATA PELANGGAN BARU */}
+      {isCustomerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-3xl">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                  Basis Data Pelanggan
+                </span>
+                <h3 className="text-lg font-extrabold text-slate-900 mt-1">
+                  Tambah Data Pelanggan Baru
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCustomerModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCustomer} className="p-6 space-y-4 text-xs">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nama Pelanggan / Sekolah / Instansi *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Budi Santoso (SMAN 1 Yogyakarta)"
+                  value={newCustomer.name}
+                  onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })}
+                  className="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Kategori Pelanggan
+                  </label>
+                  <select
+                    value={newCustomer.jenjang}
+                    onChange={(e) => setNewCustomer({ ...newCustomer, jenjang: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                  >
+                    <option value="Sekolah TK">Sekolah TK</option>
+                    <option value="Sekolah SD">Sekolah SD</option>
+                    <option value="Sekolah SMP">Sekolah SMP</option>
+                    <option value="Sekolah SMA">Sekolah SMA</option>
+                    <option value="Sekolah SMK">Sekolah SMK</option>
+                    <option value="Sekolah Kedinasan / Taruna">Sekolah Kedinasan / Taruna</option>
+                    <option value="Umum / Komunitas">Umum / Komunitas</option>
+                    <option value="Toko Alat Musik">Toko Alat Musik</option>
+                    <option value="Instansi Pemerintahan">Instansi Pemerintahan</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Asal Daerah / Wilayah *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: D.I. Yogyakarta / Jawa Non-DIY"
+                    value={newCustomer.origin}
+                    onChange={(e) => setNewCustomer({ ...newCustomer, origin: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nomor WhatsApp / HP *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Contoh: 081234567890"
+                    value={newCustomer.phone}
+                    onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Status Pelanggan
+                  </label>
+                  <select
+                    value={newCustomer.status}
+                    onChange={(e) => setNewCustomer({ ...newCustomer, status: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                  >
+                    <option value="Aktif">Aktif</option>
+                    <option value="Aktif / Prioritas">Aktif / Prioritas</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Alamat Lengkap *
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Contoh: Jl. Ringroad Selatan No. 88, Sewon, Bantul, D.I. Yogyakarta"
+                  value={newCustomer.address}
+                  onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })}
+                  className="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none resize-none"
+                />
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsCustomerModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 font-bold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#0f2744] hover:bg-slate-900 text-white font-bold shadow-md"
+                >
+                  Simpan Pelanggan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* 6. MODAL DETAIL TRANSAKSI */}
       {selectedTransaction && (
         <div
@@ -1691,7 +1847,7 @@ export default function AdminDashboard({ onNavigate, onLockPanel }) {
                 </div>
                 <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
                   <span className="block text-[10px] font-bold uppercase text-slate-400">
-                    Metode Pembayaran
+                    Keterangan Order
                   </span>
                   <span className="mt-1 block font-bold text-slate-800">
                     {selectedTransaction.method}

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Building2,
-  Clock3,
   CreditCard,
   Info,
   MessageCircle,
@@ -22,10 +21,6 @@ const formatRupiah = (amount) =>
     currency: 'IDR',
     maximumFractionDigits: 0,
   }).format(amount);
-
-function getRentalTotal(product, quantity, duration) {
-  return product.price * quantity * (/hari/i.test(product.priceUnit) ? duration : 1);
-}
 
 const PAYMENT_METHODS = [
   { id: 'QRIS', label: 'QRIS', desc: 'Scan QRIS semua e-wallet & mobile banking', icon: QrCode },
@@ -48,20 +43,18 @@ export default function OrderSummaryDrawer({
   onSubmitOrder,
   onNotice,
 }) {
-  const [orderType, setOrderType] = useState('sewa');
   const [paymentPlan, setPaymentPlan] = useState('dp');
   const [paymentMethod, setPaymentMethod] = useState('QRIS');
-  const [duration, setDuration] = useState(1);
   const [eventDate, setEventDate] = useState('');
   const [notes, setNotes] = useState('');
 
   if (!isOpen) return null;
 
-  const rentalTotal = cartItems.reduce(
-    (total, item) => total + getRentalTotal(item.product, item.quantity, duration),
+  const purchaseTotal = cartItems.reduce(
+    (total, item) => total + item.product.price * item.quantity,
     0
   );
-  const dpAmount = Math.round(rentalTotal * 0.5);
+  const dpAmount = Math.round(purchaseTotal * 0.5);
   const hasDummyPrice = cartItems.some((item) => item.product.isDummyPrice);
 
   const sendOrderRequest = (event) => {
@@ -79,21 +72,16 @@ export default function OrderSummaryDrawer({
     const paymentMethodLabel = selectedMethodObj ? selectedMethodObj.label : paymentMethod;
 
     const message = [
-      'Halo Marching Pose Yogyakarta, saya ingin mengajukan pesanan melalui Marketplace Pelanggan.',
+      'Halo Marching Pose Yogyakarta, saya ingin mengajukan pesanan pembelian melalui Marketplace Pelanggan.',
       '',
-      `*Jenis pesanan:* ${orderType === 'sewa' ? 'Sewa' : 'Permintaan pembelian / penawaran harga'}`,
+      '*Jenis pesanan:* Pembelian',
       '*Daftar produk:*',
       productsMessage,
-      orderType === 'sewa' ? `*Durasi sewa:* ${duration} hari` : null,
       `*Tanggal kegiatan:* ${eventDate || 'Belum ditentukan'}`,
       `*Skema pembayaran:* ${paymentPlan === 'dp' ? 'DP 50%' : 'Pelunasan (Full 100%)'}`,
       `*Metode pembayaran:* ${paymentMethodLabel}`,
-      orderType === 'sewa'
-        ? `*Biaya Full${hasDummyPrice ? ' (termasuk harga dummy)' : ''}:* ${formatRupiah(rentalTotal)}`
-        : '*Harga pembelian:* Mohon penawaran',
-      orderType === 'sewa' && paymentPlan === 'dp'
-        ? `*Biaya DP (50%):* ${formatRupiah(dpAmount)}`
-        : null,
+      `*Estimasi Total${hasDummyPrice ? ' (termasuk harga dummy)' : ''}:* ${formatRupiah(purchaseTotal)}`,
+      paymentPlan === 'dp' ? `*Biaya DP (50%):* ${formatRupiah(dpAmount)}` : null,
       `*Alamat pengiriman:* ${deliveryAddress}`,
       `*Catatan spesifikasi/kebutuhan:* ${notes.trim() || 'Tidak ada catatan tambahan'}`,
       '',
@@ -112,13 +100,13 @@ export default function OrderSummaryDrawer({
       onSubmitOrder({
         cartItems,
         itemCount,
-        orderType,
+        orderType: 'pembelian',
         paymentPlan,
         paymentMethod: paymentMethodLabel,
-        duration,
+        duration: 1,
         eventDate,
         notes: notes.trim(),
-        rentalTotal,
+        rentalTotal: purchaseTotal,
         dpAmount,
       });
     } else if (onNotice) {
@@ -166,52 +154,6 @@ export default function OrderSummaryDrawer({
         >
           {/* Left: Form Detail Pesanan */}
           <div className="space-y-4 p-5 md:overflow-y-auto">
-            <fieldset>
-              <legend className="mb-2 text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
-                Jenis pesanan
-              </legend>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  ['sewa', 'Sewa'],
-                  ['pembelian', 'Pembelian'],
-                ].map(([value, label]) => (
-                  <label
-                    key={value}
-                    className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-[9px] font-bold ${
-                      orderType === value ? 'border-navy-900 bg-blue-50 text-navy-900' : 'border-slate-200 text-slate-500'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="orderType"
-                      value={value}
-                      checked={orderType === value}
-                      onChange={() => setOrderType(value)}
-                      className="accent-[#0f2744]"
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            {orderType === 'sewa' && (
-              <label className="block text-[9px] font-bold text-slate-600">
-                Durasi sewa (hari)
-                <span className="mt-1 flex items-center gap-2">
-                  <Clock3 className="h-3.5 w-3.5 text-slate-400" />
-                  <input
-                    type="number"
-                    min="1"
-                    max="60"
-                    value={duration}
-                    onChange={(event) => setDuration(Math.max(1, Number(event.target.value) || 1))}
-                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-[10px] outline-none focus:border-navy-700"
-                  />
-                </span>
-              </label>
-            )}
-
             <label className="block text-[9px] font-bold text-slate-600">
               Tanggal kegiatan / kebutuhan
               <input
@@ -376,17 +318,13 @@ export default function OrderSummaryDrawer({
               <div className="space-y-1.5 rounded-xl bg-[#f7f9fc] p-3">
                 <div className="flex items-center justify-between text-[9px]">
                   <span className="font-semibold text-slate-500">
-                    {orderType === 'sewa'
-                      ? hasDummyPrice
-                        ? 'Biaya Full (termasuk harga dummy)'
-                        : 'Biaya Full (Total)'
-                      : 'Harga pembelian'}
+                    {hasDummyPrice ? 'Estimasi Total (termasuk harga dummy)' : 'Estimasi Total'}
                   </span>
                   <strong className="text-xs font-black text-navy-900">
-                    {orderType === 'sewa' ? formatRupiah(rentalTotal) : 'Konfirmasi'}
+                    {formatRupiah(purchaseTotal)}
                   </strong>
                 </div>
-                {orderType === 'sewa' && paymentPlan === 'dp' && (
+                {paymentPlan === 'dp' && (
                   <div className="flex items-center justify-between border-t border-slate-200/70 pt-1.5 text-[9px]">
                     <span className="font-bold text-amber-800">
                       Biaya DP (50%)
@@ -404,11 +342,9 @@ export default function OrderSummaryDrawer({
                 </div>
                 <p className="mt-1 flex items-start gap-1.5 pt-1 text-[8px] leading-relaxed text-slate-400">
                   <Info className="mt-0.5 h-3 w-3 shrink-0" />
-                  {orderType === 'sewa'
-                    ? hasDummyPrice
-                      ? 'Total ini memakai harga dummy untuk produk baru, bukan harga resmi. Harga final dan ongkir dikonfirmasi tim Marching Pose.'
-                      : 'Estimasi belum termasuk ongkir dan akan dikonfirmasi tim Marching Pose.'
-                    : 'Harga pembelian akan dikonfirmasi tim Marching Pose melalui WhatsApp.'}
+                  {hasDummyPrice
+                    ? 'Total ini memakai harga dummy untuk produk baru, bukan harga resmi. Harga final dan ongkir dikonfirmasi tim Marching Pose.'
+                    : 'Estimasi belum termasuk ongkir dan akan dikonfirmasi tim Marching Pose.'}
                 </p>
               </div>
 

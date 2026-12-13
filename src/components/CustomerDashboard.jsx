@@ -252,8 +252,8 @@ export default function CustomerDashboard({ customer = CUSTOMER_PROFILE, product
           orderType === 'sewa' ? ` (${duration} hari)` : ''
         }.${notes ? ` Catatan: ${notes}` : ''}`,
         image: firstItem?.image || '/costumes/seragam-pasukan-drumband.jpg',
-        total: backendOrder ? Number(backendOrder.estimated_total || 0) : orderType === 'sewa' ? rentalTotal : 0,
-        dpAmount: backendOrder ? Number(backendOrder.estimated_dp_amount || 0) : orderType === 'sewa' ? dpAmount : 0,
+        total: backendOrder ? Number(backendOrder.estimated_total || 0) : rentalTotal,
+        dpAmount: backendOrder ? Number(backendOrder.estimated_dp_amount || 0) : dpAmount,
         paymentPlan,
         paymentMethod,
         itemsCount: totalUnits,
