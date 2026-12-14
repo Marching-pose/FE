@@ -2068,9 +2068,9 @@ export default function AdminDashboard({
                           }
                         }}
                         aria-expanded={isExpanded}
-                        className={`group cursor-pointer rounded-2xl border bg-white px-4 py-3.5 transition-all hover:border-slate-300 hover:shadow-xs ${
+                        className={`group cursor-pointer rounded-2xl border bg-white px-4 py-3.5 transition-all duration-200 hover:border-[#996515]/35 hover:bg-[#996515]/[0.07] hover:shadow-[0_10px_26px_-6px_rgba(153,101,21,0.22)] ${
                           isExpanded
-                            ? 'border-slate-300 shadow-sm ring-1 ring-slate-200/80'
+                            ? 'border-[#996515]/40 shadow-sm ring-1 ring-[#996515]/20'
                             : 'border-slate-200/90'
                         }`}
                       >
