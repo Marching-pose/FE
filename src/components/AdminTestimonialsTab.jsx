@@ -278,7 +278,7 @@ export default function AdminTestimonialsTab({ onToast }) {
 
       <div className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="relative w-full sm:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#996515]/75 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
@@ -287,7 +287,7 @@ export default function AdminTestimonialsTab({ onToast }) {
               setTestimonialsPage(1);
             }}
             placeholder={tt.searchPh}
-            className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full pl-9 pr-3.5 py-2.5 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white outline-none transition focus:border-[#996515] focus:ring-2 focus:ring-[#996515]/20"
           />
         </div>
         <span className="text-xs font-semibold text-slate-500">

@@ -140,8 +140,8 @@ export default function OrderHistory({
               {th.subtitle}
             </p>
           </div>
-          <label className="flex w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 transition focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/20 xl:max-w-xs">
-            <Search className="h-4 w-4 text-slate-400" />
+          <label className="flex w-full items-center gap-2 rounded-xl border border-[#996515]/35 bg-white px-3.5 py-2.5 transition hover:border-[#996515]/60 focus-within:border-[#996515] focus-within:ring-2 focus-within:ring-[#996515]/20 xl:max-w-xs">
+            <Search className="h-4 w-4 text-[#996515]/75" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}

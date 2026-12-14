@@ -1837,7 +1837,7 @@ export default function AdminDashboard({
 
               <div className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
                 <div className="relative w-full sm:w-96">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#996515]/75 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder={ta.customersTab.searchPh}
@@ -1846,7 +1846,7 @@ export default function AdminDashboard({
                       setCustomerSearch(e.target.value);
                       setCustomerPage(1);
                     }}
-                    className="w-full pl-9 pr-3.5 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-800"
+                    className="w-full pl-9 pr-3.5 py-2 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white focus:border-[#996515] focus:ring-2 focus:ring-[#996515]/20 outline-none transition text-slate-800"
                   />
                 </div>
                 <span className="text-xs font-semibold text-slate-500">
@@ -2015,7 +2015,7 @@ export default function AdminDashboard({
 
               <div className="shrink-0 flex flex-col sm:flex-row items-center gap-3 text-xs w-full">
                 <div className="relative w-full sm:flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#996515]/75 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder={ta.ordersTab.searchPh}
@@ -2024,7 +2024,7 @@ export default function AdminDashboard({
                       setOrderSearch(e.target.value);
                       setOrdersPage(1);
                     }}
-                    className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-800 bg-white"
+                    className="w-full pl-9 pr-3.5 py-2.5 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white focus:border-[#996515] focus:ring-2 focus:ring-[#996515]/20 outline-none transition text-slate-800"
                   />
                 </div>
 

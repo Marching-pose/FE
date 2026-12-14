@@ -164,13 +164,13 @@ export default function CustomerMarketplace({
           </p>
         </div>
 
-        <label className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-          <Search className="h-4 w-4 text-slate-400" />
+        <label className="mt-4 flex items-center gap-2 rounded-xl border border-[#996515]/35 bg-white px-3.5 py-2.5 transition hover:border-[#996515]/60 focus-within:border-[#996515] focus-within:ring-2 focus-within:ring-[#996515]/20">
+          <Search className="h-4 w-4 text-[#996515]/75" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={tm.searchPlaceholder}
-            className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
+            className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
           />
         </label>
 
