@@ -1846,7 +1846,7 @@ export default function AdminDashboard({
                       setCustomerSearch(e.target.value);
                       setCustomerPage(1);
                     }}
-                    className="w-full pl-9 pr-3.5 py-2 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white focus:border-[#996515] focus:ring-2 focus:ring-[#996515]/20 outline-none transition text-slate-800"
+                    className="w-full pl-9 pr-3.5 py-2 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] focus:border-[#996515] focus:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus:ring-2 focus:ring-[#996515]/20 outline-none transition-all duration-200 text-slate-800"
                   />
                 </div>
                 <span className="text-xs font-semibold text-slate-500">
@@ -2024,7 +2024,7 @@ export default function AdminDashboard({
                       setOrderSearch(e.target.value);
                       setOrdersPage(1);
                     }}
-                    className="w-full pl-9 pr-3.5 py-2.5 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white focus:border-[#996515] focus:ring-2 focus:ring-[#996515]/20 outline-none transition text-slate-800"
+                    className="w-full pl-9 pr-3.5 py-2.5 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] focus:border-[#996515] focus:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus:ring-2 focus:ring-[#996515]/20 outline-none transition-all duration-200 text-slate-800"
                   />
                 </div>
 

@@ -422,7 +422,7 @@ export default function AdminCatalogTab({
                     setProductsPage(1);
                   }}
                   placeholder={tc.searchPh}
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white outline-none transition focus:border-[#996515] focus:ring-2 focus:ring-[#996515]/20"
+                  className="w-full pl-9 pr-3 py-2 text-xs border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] outline-none transition-all duration-200 focus:border-[#996515] focus:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus:ring-2 focus:ring-[#996515]/20"
                 />
               </div>
               <CustomSelect

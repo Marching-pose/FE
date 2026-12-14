@@ -140,7 +140,7 @@ export default function OrderHistory({
               {th.subtitle}
             </p>
           </div>
-          <label className="flex w-full items-center gap-2 rounded-xl border border-[#996515]/35 bg-white px-3.5 py-2.5 transition hover:border-[#996515]/60 focus-within:border-[#996515] focus-within:ring-2 focus-within:ring-[#996515]/20 xl:max-w-xs">
+          <label className="flex w-full items-center gap-2 rounded-xl border border-[#996515]/35 bg-white px-3.5 py-2.5 shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/60 hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] focus-within:-translate-y-0.5 focus-within:border-[#996515] focus-within:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus-within:ring-2 focus-within:ring-[#996515]/20 xl:max-w-xs">
             <Search className="h-4 w-4 text-[#996515]/75" />
             <input
               value={search}
