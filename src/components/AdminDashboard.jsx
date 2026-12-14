@@ -2532,19 +2532,19 @@ export default function AdminDashboard({
       {isCustomerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
           <div className="flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-hidden">
-            <div className="shrink-0 p-6 border-b border-slate-100 flex items-center justify-between bg-white">
+            <div className="shrink-0 bg-[#071527] px-6 py-5 text-white flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
                   Basis Data Pelanggan
                 </span>
-                <h3 className="text-lg font-extrabold text-slate-900 mt-1">
+                <h3 className="text-lg font-extrabold text-white mt-0.5">
                   {editingCustomer ? 'Edit Data Pelanggan' : 'Tambah Data Pelanggan Baru'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCustomerModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="p-2 rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
