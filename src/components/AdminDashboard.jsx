@@ -13,6 +13,7 @@ import {
   FileSpreadsheet,
   Layers,
   Loader2,
+  Lock,
   LogOut,
   Menu,
   MessageCircle,
@@ -24,6 +25,7 @@ import {
   RefreshCw,
   Repeat2,
   Search,
+  Star,
   Trash2,
   TrendingUp,
   Trophy,
@@ -34,13 +36,16 @@ import { WORKSHOP_INFO } from '../data/mockData';
 import AiChatbot from './AiChatbot';
 import AdminCatalogTab from './AdminCatalogTab';
 import AdminChatbotLogsTab from './AdminChatbotLogsTab';
+import AdminTestimonialsTab from './AdminTestimonialsTab';
 import { adminApi, catalogApi, getToken, storeApi } from '../services/api';
 import {
+  ORDER_STATUS_LABEL,
   mapBackendCustomerToAdminCustomer,
   mapBackendOrderToAdminOrder,
   mapBackendPaymentToTransaction,
   mapBackendProduct,
 } from '../utils/mappers';
+import { INDONESIA_PROVINCES, formatApiError } from '../utils/upload';
 
 const MONTH_NAMES_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -65,20 +70,22 @@ const PAYMENT_METHOD_OPTIONS = [
   { value: 'lainnya', label: 'Lainnya' },
 ];
 
-const PROVINCE_OPTIONS = [
-  'D.I. Yogyakarta',
-  'Jawa Tengah',
-  'Jawa Timur',
-  'Jawa Barat',
-  'DKI Jakarta',
-  'Banten',
-  'Sumatera Utara',
-  'Kalimantan Timur',
-  'Sulawesi Selatan',
-  'Bali',
-  'Maluku',
-  'Papua',
-];
+const isOrderLockedStatus = (status) =>
+  ['siap_kirim', 'selesai', 'dibatalkan'].includes(status);
+
+function mapOrderItemsToEditable(items = []) {
+  return (Array.isArray(items) ? items : []).map((it) => ({
+    product_id: it.product_id ? String(it.product_id) : '',
+    quantity: Number(it.quantity || 1),
+    unit_price:
+      it.unit_price_snapshot !== null && it.unit_price_snapshot !== undefined
+        ? String(it.unit_price_snapshot)
+        : '',
+    material_spec: it.material_spec || '',
+    size_spec: it.size_spec || '',
+    customer_notes: it.customer_notes || '',
+  }));
+}
 
 const formatRupiah = (number) =>
   new Intl.NumberFormat('id-ID', {
@@ -139,7 +146,9 @@ export default function AdminDashboard({
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
-  const [readNotifIds, setReadNotifIds] = useState(() => new Set());
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
+  const [isMarkingAllNotifs, setIsMarkingAllNotifs] = useState(false);
   const [txPage, setTxPage] = useState(1);
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -203,9 +212,13 @@ export default function AdminDashboard({
   });
   const [isSavingOrder, setIsSavingOrder] = useState(false);
 
-  // Modal Detail / Edit Harga Final Pesanan (GET & PATCH /admin/orders/:id)
+  // Modal Detail / Edit Harga Final & Item Pesanan (GET & PATCH /admin/orders/:id)
   const [editingOrder, setEditingOrder] = useState(null);
-  const [editOrderForm, setEditOrderForm] = useState({ final_total: '', admin_notes: '' });
+  const [editOrderForm, setEditOrderForm] = useState({
+    final_total: '',
+    admin_notes: '',
+    items: [],
+  });
   const [isLoadingOrderDetail, setIsLoadingOrderDetail] = useState(false);
   const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
 
@@ -241,6 +254,7 @@ export default function AdminDashboard({
         topRes,
         prodRes,
         catRes,
+        notifRes,
       ] = await Promise.allSettled([
         storeApi.getHealth(),
         adminApi.getDashboard(),
@@ -252,6 +266,7 @@ export default function AdminDashboard({
         adminApi.getTopProducts({ limit: 5, by: topProductsBy }),
         catalogApi.getProducts({ limit: 100 }),
         catalogApi.getCategories(),
+        adminApi.getNotifications({ unread_only: false, page: 1, limit: 20 }),
       ]);
 
       if (healthRes.status === 'fulfilled' && healthRes.value?.data) {
@@ -285,6 +300,16 @@ export default function AdminDashboard({
       }
       if (catRes.status === 'fulfilled' && Array.isArray(catRes.value?.data)) {
         setCategories(catRes.value.data);
+      }
+      if (notifRes.status === 'fulfilled') {
+        const list = Array.isArray(notifRes.value?.data) ? notifRes.value.data : [];
+        setNotifications(list);
+        const unreadMeta = notifRes.value?.meta?.unread_count;
+        setUnreadNotifsCount(
+          unreadMeta !== undefined && unreadMeta !== null
+            ? Number(unreadMeta)
+            : list.filter((n) => !n.is_read && !n.read_at).length
+        );
       }
     } finally {
       setIsLoadingData(false);
@@ -321,21 +346,48 @@ export default function AdminDashboard({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Notifications derived from incoming BE orders (menunggu_dp)
-  const notifications = useMemo(
-    () =>
-      orders
-        .filter((o) => o.rawStatus === 'menunggu_dp')
-        .map((o) => ({
-          id: o.id,
-          title: `Pesanan Masuk: ${o.orderCode}`,
-          desc: `${o.customerName}${o.institutionName ? ` (${o.institutionName})` : ''} · ${o.specifications} · ${o.paymentScheme}`,
-          time: o.eventDate || 'Baru',
-          unread: !readNotifIds.has(o.id),
-        })),
-    [orders, readNotifIds]
-  );
-  const unreadNotifsCount = notifications.filter((n) => n.unread).length;
+  const handleNotificationClick = async (notif) => {
+    const isUnread = !notif.is_read && !notif.read_at;
+    if (isUnread && notif.id) {
+      try {
+        await adminApi.markNotificationRead(notif.id);
+        setNotifications((prev) =>
+          prev.map((item) =>
+            item.id === notif.id
+              ? { ...item, is_read: true, read_at: item.read_at || new Date().toISOString() }
+              : item
+          )
+        );
+        setUnreadNotifsCount((count) => Math.max(0, count - 1));
+      } catch {
+        // ignore mark-read failure
+      }
+    }
+
+    if (notif.order_id || notif.order_code) {
+      setActiveTab('pesanan');
+      setOrderStatusFilter('Semua');
+      setIsNotifOpen(false);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (isMarkingAllNotifs) return;
+    setIsMarkingAllNotifs(true);
+    try {
+      await adminApi.markAllNotificationsRead();
+      const nowIso = new Date().toISOString();
+      setNotifications((prev) =>
+        prev.map((item) => ({ ...item, is_read: true, read_at: item.read_at || nowIso }))
+      );
+      setUnreadNotifsCount(0);
+      showToast('Semua notifikasi ditandai sudah dibaca.');
+    } catch (err) {
+      showToast(formatApiError(err, 'Gagal menandai notifikasi.'));
+    } finally {
+      setIsMarkingAllNotifs(false);
+    }
+  };
 
   // Derived Financial & Order Metrics from BE
   const activeOrdersCount = useMemo(
@@ -462,7 +514,11 @@ export default function AdminDashboard({
         const key = it.product_name_snapshot || 'Produk';
         const prev = map.get(key) || { id: key, name: key, quantity: 0, revenue: 0 };
         prev.quantity += Number(it.quantity || 0);
-        prev.revenue += Number(it.subtotal ?? (Number(it.unit_price_snapshot || 0) * Number(it.quantity || 0)));
+        prev.revenue += Number(
+          it.subtotal_snapshot ??
+            it.subtotal ??
+            Number(it.unit_price_snapshot || 0) * Number(it.quantity || 0)
+        );
         map.set(key, prev);
       });
     });
@@ -481,6 +537,7 @@ export default function AdminDashboard({
       icon: Package,
       badge: pendingDpCount > 0 ? `${pendingDpCount} Baru` : null,
     },
+    { id: 'testimoni', label: 'Manajemen Testimoni', icon: Star },
     { id: 'rekapitulasi', label: 'Rekap Penjualan', icon: DollarSign },
     { id: 'chatbot-logs', label: 'Log Chatbot AI', icon: MessageSquareText },
   ];
@@ -643,6 +700,7 @@ export default function AdminDashboard({
     setEditOrderForm({
       final_total: ord.finalTotal !== null && ord.finalTotal !== undefined ? String(ord.finalTotal) : '',
       admin_notes: ord.adminNotes || '',
+      items: mapOrderItemsToEditable(ord.items),
     });
     setIsLoadingOrderDetail(true);
     try {
@@ -656,6 +714,7 @@ export default function AdminDashboard({
               ? String(mapped.finalTotal)
               : '',
           admin_notes: mapped.adminNotes || '',
+          items: mapOrderItemsToEditable(mapped.items),
         });
       }
     } catch {
@@ -665,9 +724,71 @@ export default function AdminDashboard({
     }
   };
 
+  const handleEditOrderItemChange = (index, field, value) => {
+    setEditOrderForm((prev) => {
+      const nextItems = prev.items.map((item, idx) => {
+        if (idx !== index) return item;
+        if (field === 'product_id') {
+          const prod = catalogProducts.find((p) => String(p.id) === String(value));
+          return {
+            ...item,
+            product_id: value,
+            unit_price:
+              prod?.price !== null && prod?.price !== undefined ? String(prod.price) : '',
+            material_spec: prod?.default_material || '',
+            size_spec: prod?.default_size_info || '',
+          };
+        }
+        return { ...item, [field]: value };
+      });
+      return { ...prev, items: nextItems };
+    });
+  };
+
+  const handleAddEditOrderItemRow = () => {
+    const firstProduct = catalogProducts[0];
+    setEditOrderForm((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        {
+          product_id: firstProduct ? String(firstProduct.id) : '',
+          quantity: 1,
+          unit_price:
+            firstProduct?.price !== null && firstProduct?.price !== undefined
+              ? String(firstProduct.price)
+              : '',
+          material_spec: firstProduct?.default_material || '',
+          size_spec: firstProduct?.default_size_info || '',
+          customer_notes: '',
+        },
+      ],
+    }));
+  };
+
+  const handleRemoveEditOrderItemRow = (index) => {
+    setEditOrderForm((prev) => ({
+      ...prev,
+      items: prev.items.filter((_, idx) => idx !== index),
+    }));
+  };
+
+  const handleRecalculateFinalTotal = () => {
+    const sum = editOrderForm.items.reduce(
+      (acc, it) => acc + Number(it.unit_price || 0) * Math.max(1, Number(it.quantity || 1)),
+      0
+    );
+    setEditOrderForm((prev) => ({ ...prev, final_total: String(sum) }));
+  };
+
   const handleSaveOrderDetails = async (e) => {
     e.preventDefault();
-    if (!editingOrder) return;
+    if (!editingOrder || isOrderLockedStatus(editingOrder.rawStatus)) return;
+    if (editOrderForm.items.some((it) => !it.product_id)) {
+      alert('Pilih produk untuk setiap baris item pesanan.');
+      return;
+    }
+
     setIsUpdatingOrder(true);
     try {
       const payload = {
@@ -676,12 +797,25 @@ export default function AdminDashboard({
       if (editOrderForm.final_total !== '') {
         payload.final_total = Number(editOrderForm.final_total);
       }
+      if (editOrderForm.items.length > 0) {
+        payload.items = editOrderForm.items.map((item) => {
+          const entry = {
+            product_id: Number(item.product_id),
+            quantity: Math.max(1, Number(item.quantity || 1)),
+          };
+          if (item.unit_price !== '') entry.unit_price = Number(item.unit_price);
+          if (item.material_spec.trim()) entry.material_spec = item.material_spec.trim();
+          if (item.size_spec.trim()) entry.size_spec = item.size_spec.trim();
+          if (item.customer_notes.trim()) entry.customer_notes = item.customer_notes.trim();
+          return entry;
+        });
+      }
       await adminApi.updateOrder(editingOrder.backendId, payload);
       setEditingOrder(null);
-      showToast(`Detail & harga final ${editingOrder.orderCode} berhasil disimpan.`);
+      showToast(`Detail & item pesanan ${editingOrder.orderCode} berhasil disimpan.`);
       await loadAllAdminData();
     } catch (err) {
-      alert(err.errors?.[0]?.message || err.message || 'Gagal memperbarui detail pesanan.');
+      alert(formatApiError(err, 'Gagal memperbarui detail pesanan.'));
     } finally {
       setIsUpdatingOrder(false);
     }
@@ -1250,28 +1384,43 @@ export default function AdminDashboard({
 
                     <div className="max-h-80 overflow-y-auto p-3 space-y-2.5 bg-slate-50/70">
                       {notifications.length > 0 ? (
-                        notifications.map((notif) => (
-                          <div
-                            key={notif.id}
-                            className={`p-3 rounded-xl border transition-all text-xs space-y-1 ${
-                              notif.unread
-                                ? 'bg-amber-50/80 border-amber-300'
-                                : 'bg-white border-slate-200/80'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                                {notif.unread && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>}
-                                {notif.title}
-                              </span>
-                              <span className="text-[10px] text-slate-400 shrink-0">{notif.time}</span>
-                            </div>
-                            <p className="text-slate-600 leading-relaxed text-[11px]">{notif.desc}</p>
-                          </div>
-                        ))
+                        notifications.map((notif) => {
+                          const isUnread = !notif.is_read && !notif.read_at;
+                          const timeLabel = notif.created_at
+                            ? new Date(notif.created_at).toLocaleString('id-ID', {
+                                day: 'numeric',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : 'Baru';
+                          return (
+                            <button
+                              key={notif.id}
+                              type="button"
+                              onClick={() => handleNotificationClick(notif)}
+                              className={`w-full text-left p-3 rounded-xl border transition-all text-xs space-y-1 hover:border-amber-400 ${
+                                isUnread
+                                  ? 'bg-amber-50/80 border-amber-300'
+                                  : 'bg-white border-slate-200/80'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                                  {isUnread && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>}
+                                  {notif.title || (notif.order_code ? `Pesanan ${notif.order_code}` : 'Notifikasi Pesanan')}
+                                </span>
+                                <span className="text-[10px] text-slate-400 shrink-0">{timeLabel}</span>
+                              </div>
+                              <p className="text-slate-600 leading-relaxed text-[11px]">
+                                {notif.message || notif.body || notif.desc || ''}
+                              </p>
+                            </button>
+                          );
+                        })
                       ) : (
                         <p className="py-6 text-center text-xs text-slate-400">
-                          Tidak ada pesanan berstatus Menunggu DP saat ini.
+                          Belum ada notifikasi pesanan masuk.
                         </p>
                       )}
                     </div>
@@ -1279,12 +1428,11 @@ export default function AdminDashboard({
                     <div className="flex items-center justify-between border-t border-slate-100 bg-white px-4 py-2.5 text-[11px]">
                       <button
                         type="button"
-                        onClick={() =>
-                          setReadNotifIds(new Set(notifications.map((n) => n.id)))
-                        }
-                        className="font-bold text-[#996515] hover:underline"
+                        disabled={isMarkingAllNotifs || unreadNotifsCount === 0}
+                        onClick={handleMarkAllNotificationsRead}
+                        className="font-bold text-[#996515] hover:underline disabled:opacity-50 disabled:no-underline"
                       >
-                        Tandai semua dibaca
+                        {isMarkingAllNotifs ? 'Memproses...' : 'Tandai semua dibaca'}
                       </button>
                       <button
                         type="button"
@@ -1896,8 +2044,17 @@ export default function AdminDashboard({
                             onClick={() => openOrderDetailModal(ord)}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-navy-900 hover:bg-slate-50"
                           >
-                            <Edit3 className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Detail &amp; Harga Final</span>
+                            {isOrderLockedStatus(ord.rawStatus) ? (
+                              <>
+                                <Lock className="w-3.5 h-3.5 text-slate-500" />
+                                <span>Lihat Detail</span>
+                              </>
+                            ) : (
+                              <>
+                                <Edit3 className="w-3.5 h-3.5 text-amber-600" />
+                                <span>Detail &amp; Edit Item</span>
+                              </>
+                            )}
                           </button>
 
                           <button
@@ -1920,6 +2077,9 @@ export default function AdminDashboard({
               </div>
             </div>
           )}
+
+          {/* TAB 3B: MANAJEMEN TESTIMONI */}
+          {activeTab === 'testimoni' && <AdminTestimonialsTab onToast={showToast} />}
 
           {/* TAB 4: REKAPITULASI PENJUALAN OTOMATIS */}
           {activeTab === 'rekapitulasi' && (
@@ -2382,7 +2542,7 @@ export default function AdminDashboard({
                     className="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <datalist id="admin-province-options">
-                    {PROVINCE_OPTIONS.map((p) => (
+                    {INDONESIA_PROVINCES.map((p) => (
                       <option key={p} value={p} />
                     ))}
                   </datalist>
@@ -2534,112 +2694,259 @@ export default function AdminDashboard({
         </div>
       )}
 
-      {/* MODAL 3: DETAIL & EDIT HARGA FINAL PESANAN */}
-      {editingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between bg-[#071527] px-6 py-4 text-white">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  Detail &amp; Kesepakatan Harga Final
-                </p>
-                <h3 className="font-mono text-sm font-extrabold">{editingOrder.orderCode}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingOrder(null)}
-                className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveOrderDetails} className="p-6 space-y-4 text-xs">
-              {isLoadingOrderDetail && (
-                <p className="flex items-center gap-2 text-slate-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memuat rincian pesanan...
-                </p>
-              )}
-
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-1">
-                <p className="font-bold text-slate-900">
-                  {editingOrder.customerName}
-                  {editingOrder.institutionName ? ` (${editingOrder.institutionName})` : ''}
-                </p>
-                <p className="text-slate-600">{editingOrder.specifications}</p>
-                <p className="text-[11px] text-slate-500">
-                  Estimasi Awal: <strong>{formatRupiah(editingOrder.estimatedTotal)}</strong> &middot; Sudah Dibayar:{' '}
-                  <strong>{formatRupiah(editingOrder.paidAmount)}</strong>
-                </p>
-              </div>
-
-              {editingOrder.items?.length > 0 && (
-                <div className="space-y-2">
-                  <p className="font-bold text-slate-700">Rincian Item</p>
-                  {editingOrder.items.map((it, idx) => (
-                    <div key={it.id || idx} className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
-                      <div className="flex justify-between font-bold text-navy-900">
-                        <span>{it.product_name_snapshot} &times; {it.quantity}</span>
-                        <span>
-                          {it.unit_price_snapshot ? formatRupiah(it.unit_price_snapshot) : 'Negosiasi'}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-500 mt-0.5">
-                        {[it.material_spec, it.size_spec, it.customer_notes].filter(Boolean).join(' · ') || '-'}
-                      </p>
-                    </div>
-                  ))}
+      {/* MODAL 3: DETAIL & EDIT ITEM / HARGA FINAL PESANAN */}
+      {editingOrder && (() => {
+        const isLocked = isOrderLockedStatus(editingOrder.rawStatus);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
+              <div className="flex items-center justify-between bg-[#071527] px-6 py-4 text-white sticky top-0 z-10">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    {isLocked ? 'Detail Pesanan (Terkunci)' : 'Detail, Edit Item & Harga Final'}
+                  </p>
+                  <h3 className="font-mono text-sm font-extrabold">
+                    {editingOrder.orderCode} &middot; {editingOrder.status}
+                  </h3>
                 </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nominal Harga Final Disepakati (Rp)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="Masukkan nominal harga final"
-                  value={editOrderForm.final_total}
-                  onChange={(e) => setEditOrderForm({ ...editOrderForm, final_total: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Catatan Admin
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Catatan kesepakatan harga, bahan, atau jadwal produksi..."
-                  value={editOrderForm.admin_notes}
-                  onChange={(e) => setEditOrderForm({ ...editOrderForm, admin_notes: e.target.value })}
-                  className="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none resize-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setEditingOrder(null)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold"
+                  className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
                 >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isUpdatingOrder}
-                  className="px-5 py-2 rounded-xl bg-navy-900 hover:bg-slate-900 text-white font-bold inline-flex items-center gap-2 disabled:opacity-60"
-                >
-                  {isUpdatingOrder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Simpan Perubahan</span>
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleSaveOrderDetails} className="p-6 space-y-4 text-xs">
+                {isLoadingOrderDetail && (
+                  <p className="flex items-center gap-2 text-slate-500">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memuat rincian pesanan...
+                  </p>
+                )}
+
+                {isLocked && (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
+                    <Lock className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
+                    <p className="leading-relaxed">
+                      Pesanan berstatus <strong>{editingOrder.status}</strong> terkunci oleh sistem. Item, harga final, dan catatan tidak dapat diubah lagi.
+                    </p>
+                  </div>
+                )}
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-1">
+                  <p className="font-bold text-slate-900">
+                    {editingOrder.customerName}
+                    {editingOrder.institutionName ? ` (${editingOrder.institutionName})` : ''}
+                  </p>
+                  <p className="text-slate-600">{editingOrder.specifications}</p>
+                  <p className="text-[11px] text-slate-500">
+                    Estimasi Awal: <strong>{formatRupiah(editingOrder.estimatedTotal)}</strong> &middot; Sudah Dibayar:{' '}
+                    <strong>{formatRupiah(editingOrder.paidAmount)}</strong>
+                  </p>
+                </div>
+
+                {/* Editable Items List */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-slate-700">Rincian Item Pesanan</p>
+                    {!isLocked && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleRecalculateFinalTotal}
+                          className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-navy-900 hover:bg-slate-100"
+                        >
+                          Hitung Total Item
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleAddEditOrderItemRow}
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Tambah Item
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {editOrderForm.items.length > 0 ? (
+                    editOrderForm.items.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-navy-900">Item #{idx + 1}</span>
+                          {!isLocked && editOrderForm.items.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveEditOrderItemRow(idx)}
+                              className="text-[11px] font-bold text-rose-600 hover:underline"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <select
+                            required
+                            disabled={isLocked}
+                            value={item.product_id}
+                            onChange={(e) => handleEditOrderItemChange(idx, 'product_id', e.target.value)}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          >
+                            <option value="">-- Pilih Produk --</option>
+                            {catalogProducts.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.title}
+                              </option>
+                            ))}
+                          </select>
+
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            disabled={isLocked}
+                            placeholder="Jumlah"
+                            value={item.quantity}
+                            onChange={(e) => handleEditOrderItemChange(idx, 'quantity', e.target.value)}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          />
+
+                          <input
+                            type="number"
+                            min="0"
+                            disabled={isLocked}
+                            placeholder="Harga Satuan (Rp)"
+                            value={item.unit_price}
+                            onChange={(e) => handleEditOrderItemChange(idx, 'unit_price', e.target.value)}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none font-bold disabled:bg-slate-100 disabled:text-slate-500"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            disabled={isLocked}
+                            placeholder="Material"
+                            value={item.material_spec}
+                            onChange={(e) => handleEditOrderItemChange(idx, 'material_spec', e.target.value)}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          />
+                          <input
+                            type="text"
+                            disabled={isLocked}
+                            placeholder="Ukuran"
+                            value={item.size_spec}
+                            onChange={(e) => handleEditOrderItemChange(idx, 'size_spec', e.target.value)}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          />
+                          <input
+                            type="text"
+                            disabled={isLocked}
+                            placeholder="Catatan item"
+                            value={item.customer_notes}
+                            onChange={(e) => handleEditOrderItemChange(idx, 'customer_notes', e.target.value)}
+                            className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          />
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-[11px] text-slate-400">Tidak ada rincian item.</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nominal Harga Final Disepakati (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    disabled={isLocked}
+                    placeholder="Masukkan nominal harga final"
+                    value={editOrderForm.final_total}
+                    onChange={(e) => setEditOrderForm({ ...editOrderForm, final_total: e.target.value })}
+                    className="w-full px-3.5 py-2.5 text-xs font-bold border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Catatan Admin
+                  </label>
+                  <textarea
+                    rows={3}
+                    disabled={isLocked}
+                    placeholder="Catatan kesepakatan harga, bahan, atau jadwal produksi..."
+                    value={editOrderForm.admin_notes}
+                    onChange={(e) => setEditOrderForm({ ...editOrderForm, admin_notes: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none resize-none disabled:bg-slate-100 disabled:text-slate-500"
+                  />
+                </div>
+
+                {editingOrder.statusLogs?.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                      Riwayat Perubahan Status
+                    </p>
+                    <div className="space-y-1.5">
+                      {editingOrder.statusLogs.map((log, idx) => (
+                        <div
+                          key={log.id || idx}
+                          className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600"
+                        >
+                          <span>
+                            <strong className="text-navy-900">
+                              {ORDER_STATUS_LABEL[log.to_status] || log.to_status}
+                            </strong>
+                            {log.note ? ` — ${log.note}` : ''}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {log.created_at
+                              ? new Date(log.created_at).toLocaleString('id-ID', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : '-'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditingOrder(null)}
+                    className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold"
+                  >
+                    Tutup
+                  </button>
+                  {!isLocked && (
+                    <button
+                      type="submit"
+                      disabled={isUpdatingOrder}
+                      className="px-5 py-2 rounded-xl bg-navy-900 hover:bg-slate-900 text-white font-bold inline-flex items-center gap-2 disabled:opacity-60"
+                    >
+                      {isUpdatingOrder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Simpan Perubahan</span>
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODAL 4: CATAT PEMBAYARAN (POST /admin/orders/:id/payments) */}
       {paymentOrder && (
@@ -2966,7 +3273,10 @@ export default function AdminDashboard({
                 <span className="text-[10px] font-bold uppercase text-slate-400 block">
                   Alamat Pengiriman
                 </span>
-                <p className="mt-0.5 text-slate-700">{detailCustomer.address}</p>
+                <p className="mt-0.5 text-slate-700">
+                  {detailCustomer.address}
+                  {detailCustomer.province ? `, ${detailCustomer.province}` : ''}
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

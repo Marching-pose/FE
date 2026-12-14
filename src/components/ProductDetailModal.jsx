@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, CheckCircle, MessageCircle, ShieldCheck, ArrowRight, Layers, Ruler } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 import { catalogApi } from '../services/api';
-import { mapBackendProduct } from '../utils/mappers';
+import { mapBackendProduct, resolveProductFallbackImage } from '../utils/mappers';
 
 export default function ProductDetailModal({
   product,
@@ -86,6 +86,13 @@ export default function ProductDetailModal({
           <img
             src={displayProduct.image}
             alt={displayProduct.title}
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = resolveProductFallbackImage(
+                displayProduct.title,
+                displayProduct.category
+              );
+            }}
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent"></div>

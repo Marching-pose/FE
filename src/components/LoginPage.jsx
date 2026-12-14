@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 import { authApi, setStoredUser, setToken } from '../services/api';
+import { INDONESIA_PROVINCES } from '../utils/upload';
 
 export default function LoginPage({
   onNavigate,
@@ -47,6 +48,7 @@ export default function LoginPage({
   const [regPhoneWa, setRegPhoneWa] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regInstitutionName, setRegInstitutionName] = useState('');
+  const [regProvince, setRegProvince] = useState('');
   const [regAddress, setRegAddress] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
@@ -132,6 +134,9 @@ export default function LoginPage({
       };
       if (regInstitutionName.trim()) {
         payload.institution_name = regInstitutionName.trim();
+      }
+      if (regProvince.trim()) {
+        payload.province = regProvince.trim();
       }
       if (regAddress.trim()) {
         payload.address = regAddress.trim();
@@ -559,6 +564,29 @@ export default function LoginPage({
                       onChange={(e) => setRegInstitutionName(e.target.value)}
                       className={inputBaseClass}
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Provinsi{' '}
+                    <span className="font-normal text-slate-400">(Opsional)</span>
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      list="reg-province-options"
+                      placeholder="Contoh: D.I. Yogyakarta / Jawa Tengah"
+                      value={regProvince}
+                      onChange={(e) => setRegProvince(e.target.value)}
+                      className={inputBaseClass}
+                    />
+                    <datalist id="reg-province-options">
+                      {INDONESIA_PROVINCES.map((prov) => (
+                        <option key={prov} value={prov} />
+                      ))}
+                    </datalist>
                   </div>
                 </div>
 

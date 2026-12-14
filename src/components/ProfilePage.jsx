@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   Camera,
@@ -18,16 +18,24 @@ import {
   X,
 } from 'lucide-react';
 import { authApi } from '../services/api';
+import { INDONESIA_PROVINCES, formatApiError, validateImageFile } from '../utils/upload';
 
 const inputClass =
   'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-[11px] text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-navy-700 focus:ring-2 focus:ring-navy-900/10';
 
-export default function ProfilePage({ customer, onSave, onNotice, onCancel }) {
+export default function ProfilePage({
+  customer,
+  onSave,
+  onAvatarUpdated,
+  onNotice,
+  onCancel,
+}) {
   const buildForm = (src = {}) => ({
     name: src?.name || '',
     institution_name: src?.institution_name || '',
     email: src?.email || '',
     phone_wa: src?.phone_wa || '',
+    province: src?.province || '',
     address: src?.address || '',
   });
 
@@ -36,6 +44,12 @@ export default function ProfilePage({ customer, onSave, onNotice, onCancel }) {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [mapQuery, setMapQuery] = useState(() => customer?.address || 'Yogyakarta');
+
+  // Avatar upload state (BE POST /auth/me/avatar)
+  const fileInputRef = useRef(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
+  const [avatarImgFailed, setAvatarImgFailed] = useState(false);
 
   // Change password state (BE PATCH /auth/me/password)
   const [currentPassword, setCurrentPassword] = useState('');
@@ -46,6 +60,7 @@ export default function ProfilePage({ customer, onSave, onNotice, onCancel }) {
 
   useEffect(() => {
     setForm(buildForm(customer));
+    setAvatarImgFailed(false);
     if (customer?.address) {
       setMapQuery(customer.address);
     }
@@ -133,10 +148,47 @@ export default function ProfilePage({ customer, onSave, onNotice, onCancel }) {
     }
   };
 
-  const filledFields = [form.name, form.phone_wa, form.institution_name, form.address].filter((v) =>
-    Boolean(v && String(v).trim())
-  ).length;
-  const completenessPercent = Math.round(((filledFields + 1) / 5) * 100);
+  const handleAvatarChange = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setAvatarError('');
+
+    const validation = validateImageFile(file);
+    if (!validation.valid) {
+      setAvatarError(validation.error);
+      onNotice?.(validation.error);
+      event.target.value = '';
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+    try {
+      const res = await authApi.uploadAvatar(file);
+      const updatedUser = res?.data?.user || {
+        ...customer,
+        avatar_url: res?.data?.avatar_url || customer?.avatar_url || null,
+      };
+      setAvatarImgFailed(false);
+      onAvatarUpdated?.(updatedUser);
+      onNotice?.('Foto profil berhasil diperbarui.');
+    } catch (err) {
+      const msg = formatApiError(err, 'Gagal mengunggah foto profil.');
+      setAvatarError(msg);
+      onNotice?.(msg);
+    } finally {
+      setIsUploadingAvatar(false);
+      event.target.value = '';
+    }
+  };
+
+  const filledFields = [
+    form.name,
+    form.phone_wa,
+    form.institution_name,
+    form.province,
+    form.address,
+  ].filter((v) => Boolean(v && String(v).trim())).length;
+  const completenessPercent = Math.round(((filledFields + 1) / 6) * 100);
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -169,20 +221,56 @@ export default function ProfilePage({ customer, onSave, onNotice, onCancel }) {
 
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
             <div className="space-y-3">
-              {/* Foto Profil Avatar + Keterangan Backend */}
-              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-navy-900 text-lg font-black text-amber-300 shadow-sm">
-                  {(form.name || 'P').slice(0, 1).toUpperCase()}
+              {/* Foto Profil Avatar + Upload File (POST /auth/me/avatar) */}
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="flex flex-wrap items-center gap-4">
+                  {customer?.avatar_url && !avatarImgFailed ? (
+                    <img
+                      src={customer.avatar_url}
+                      alt={form.name || 'Foto Profil'}
+                      onError={() => setAvatarImgFailed(true)}
+                      className="h-14 w-14 shrink-0 rounded-2xl border border-slate-200 object-cover shadow-sm"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-navy-900 text-lg font-black text-amber-300 shadow-sm">
+                      {(form.name || 'P').slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-navy-900">Foto Profil</p>
+                    <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                      Unggah foto format JPG, PNG, atau WebP dengan ukuran maksimal 4 MB.
+                    </p>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAvatarChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={isUploadingAvatar}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-navy-900/15 bg-white px-3 py-2 text-[10px] font-bold text-navy-900 shadow-2xs transition hover:bg-navy-900 hover:text-white disabled:opacity-60"
+                  >
+                    {isUploadingAvatar ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Mengunggah...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>{customer?.avatar_url ? 'Ganti Foto' : 'Unggah Foto'}</span>
+                      </>
+                    )}
+                  </button>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-extrabold text-navy-900">Foto Profil</p>
-                  <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
-                    Saat ini menampilkan avatar inisial akun. Fitur unggah foto profil kustom sedang menunggu dukungan endpoint upload di Backend.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[9px] font-bold text-slate-400">
-                  <Camera className="h-3 w-3" /> Menunggu Upload BE
-                </span>
+                {avatarError && (
+                  <p className="text-[10px] font-semibold text-rose-600">{avatarError}</p>
+                )}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -284,6 +372,29 @@ export default function ProfilePage({ customer, onSave, onNotice, onCancel }) {
             <h3 className="mt-1 text-xs font-extrabold text-navy-900">Alamat tujuan pengiriman</h3>
           </div>
           <div className="mt-4 space-y-3">
+            <label className="block text-[10px] font-bold text-slate-700">
+              Provinsi Tujuan Pengiriman
+              <span className="relative block">
+                <MapPin className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  list="profile-province-options"
+                  value={form.province}
+                  onChange={updateField('province')}
+                  placeholder="Contoh: D.I. Yogyakarta / Jawa Tengah"
+                  className={`${inputClass} pl-9`}
+                />
+                <datalist id="profile-province-options">
+                  {INDONESIA_PROVINCES.map((prov) => (
+                    <option key={prov} value={prov} />
+                  ))}
+                </datalist>
+              </span>
+              <span className="mt-1 block text-[9px] font-normal text-slate-400">
+                Terisi otomatis pada kolom provinsi saat membuat pesanan.
+              </span>
+            </label>
+
             <label className="block text-[10px] font-bold text-slate-700">
               Alamat Lengkap Pengiriman
               <span className="relative block">

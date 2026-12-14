@@ -44,7 +44,9 @@ function buildProfileState(src = {}) {
     email: src?.email || '',
     phone_wa: src?.phone_wa || '',
     institution_name: src?.institution_name || '',
+    province: src?.province || '',
     address: src?.address || '',
+    avatar_url: src?.avatar_url || null,
     role: src?.role || 'customer',
   };
 }
@@ -64,6 +66,7 @@ export default function CustomerDashboard({
   const [profile, setProfile] = useState(() => buildProfileState(customer));
   const [cart, setCart] = useState([]); // [{ id, quantity, customer_notes }]
   const [orders, setOrders] = useState([]);
+  const [orderSummary, setOrderSummary] = useState(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [selectedTrackingOrderId, setSelectedTrackingOrderId] = useState(null);
   const [isOrderSummaryOpen, setIsOrderSummaryOpen] = useState(false);
@@ -79,9 +82,15 @@ export default function CustomerDashboard({
     if (!getToken()) return [];
     setOrdersLoading(true);
     try {
-      const res = await ordersApi.getOrders({ limit: 50 });
-      if (Array.isArray(res?.data)) {
-        const mapped = res.data.map(mapBackendOrderToCustomerOrder);
+      const [ordersRes, summaryRes] = await Promise.allSettled([
+        ordersApi.getOrders({ limit: 50 }),
+        ordersApi.getSummary(),
+      ]);
+      if (summaryRes.status === 'fulfilled' && summaryRes.value?.data) {
+        setOrderSummary(summaryRes.value.data);
+      }
+      if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value?.data)) {
+        const mapped = ordersRes.value.data.map(mapBackendOrderToCustomerOrder);
         setOrders(mapped);
         return mapped;
       }
@@ -249,23 +258,29 @@ export default function CustomerDashboard({
   };
 
   const handleSaveProfile = async (updatedForm) => {
-    const res = await authApi.updateMe({
+    const payload = {
       name: updatedForm.name.trim(),
       phone_wa: updatedForm.phone_wa.trim(),
       institution_name: updatedForm.institution_name.trim(),
+      province: (updatedForm.province || '').trim(),
       address: updatedForm.address.trim(),
-    });
+    };
+    const res = await authApi.updateMe(payload);
     const updatedUser = res?.data?.user || {
       ...profile,
-      name: updatedForm.name.trim(),
-      phone_wa: updatedForm.phone_wa.trim(),
-      institution_name: updatedForm.institution_name.trim(),
-      address: updatedForm.address.trim(),
+      ...payload,
     };
     setProfile(buildProfileState(updatedUser));
     setStoredUser(updatedUser);
     onProfileUpdated?.(updatedUser);
     showNotice('Perubahan profil berhasil disimpan ke server.');
+  };
+
+  const handleAvatarUpdated = (updatedUser) => {
+    if (!updatedUser) return;
+    setProfile(buildProfileState(updatedUser));
+    setStoredUser(updatedUser);
+    onProfileUpdated?.(updatedUser);
   };
 
   const handleTrackOrder = (order) => {
@@ -279,6 +294,7 @@ export default function CustomerDashboard({
         <CustomerOverview
           profile={profile}
           orders={orders}
+          orderSummary={orderSummary}
           onNavigatePage={navigateToPage}
           onTrackOrder={handleTrackOrder}
         />
@@ -313,6 +329,7 @@ export default function CustomerDashboard({
         <ProfilePage
           customer={profile}
           onSave={handleSaveProfile}
+          onAvatarUpdated={handleAvatarUpdated}
           onNotice={showNotice}
           onCancel={() => navigateToPage('overview')}
         />
@@ -409,9 +426,17 @@ export default function CustomerDashboard({
           >
             <div
               title={!isSidebarOpen ? `${profile.name} (Pelanggan)` : undefined}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900"
+              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold-400 text-sm font-extrabold text-navy-900"
             >
-              {(profile.name || 'P').slice(0, 1).toUpperCase()}
+              {profile.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt={profile.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                (profile.name || 'P').slice(0, 1).toUpperCase()
+              )}
             </div>
             {isSidebarOpen && (
               <div className="min-w-0 flex-1">
@@ -508,8 +533,16 @@ export default function CustomerDashboard({
 
             <div className="mt-auto pt-4">
               <div className="flex items-center gap-3 rounded-2xl border border-navy-700 bg-navy-800 p-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900">
-                  {(profile.name || 'P').slice(0, 1).toUpperCase()}
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold-400 text-sm font-extrabold text-navy-900">
+                  {profile.avatar_url ? (
+                    <img
+                      src={profile.avatar_url}
+                      alt={profile.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    (profile.name || 'P').slice(0, 1).toUpperCase()
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-extrabold text-white">{profile.name}</p>
@@ -566,7 +599,7 @@ export default function CustomerDashboard({
                 className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-bold text-navy-800 transition hover:bg-slate-100 sm:flex"
               >
                 <PackageCheck className="h-3.5 w-3.5 text-navy-700" />
-                {orders.length} Pesanan
+                {orderSummary?.total_orders ?? orders.length} Pesanan
               </button>
               <button
                 type="button"

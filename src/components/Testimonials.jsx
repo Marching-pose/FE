@@ -76,6 +76,10 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
                   <img
                     src={item.image}
                     alt={item.name}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = '/testimonials/testi-aba-karanganyar.jpg';
+                    }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   
@@ -115,11 +119,18 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
                 {/* Card Content Area */}
                 <div className="p-6">
                   
-                  {/* Rating */}
-                  <div className="flex items-center gap-1 text-amber-400 mb-3">
-                    {[...Array(item.rating)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    ))}
+                  {/* Rating & Event Date */}
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-1 text-amber-400">
+                      {[...Array(item.rating)].map((_, i) => (
+                        <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                      ))}
+                    </div>
+                    {item.eventDate && (
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {item.eventDate}
+                      </span>
+                    )}
                   </div>
 
                   {/* Quote Paragraph */}
@@ -186,6 +197,10 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
               <img
                 src={selectedPhoto.image}
                 alt={selectedPhoto.name}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/testimonials/testi-aba-karanganyar.jpg';
+                }}
                 className="w-full h-full max-h-[65vh] object-contain"
               />
             </div>
@@ -193,8 +208,15 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
             {/* Modal Caption & Details */}
             <div className="p-6 sm:p-8 bg-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-slate-100">
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-md border border-amber-200/60 mb-1">
-                  <span>{selectedPhoto.tag}</span>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-md border border-amber-200/60">
+                    <span>{selectedPhoto.tag}</span>
+                  </div>
+                  {selectedPhoto.eventDate && (
+                    <span className="text-xs font-semibold text-slate-400">
+                      &bull; {selectedPhoto.eventDate}
+                    </span>
+                  )}
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">
                   {selectedPhoto.imageCaption}

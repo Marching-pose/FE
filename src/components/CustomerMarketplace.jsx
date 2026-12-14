@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { PRODUCTS } from '../data/mockData';
+import { resolveProductFallbackImage } from '../utils/mappers';
 
 const DEFAULT_CATEGORIES = [
   { slug: 'all', name: 'Semua Produk' },
@@ -152,6 +153,10 @@ export default function CustomerMarketplace({
                     <img
                       src={product.image}
                       alt={product.title}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = resolveProductFallbackImage(product.title, product.category);
+                      }}
                       className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                     />
                     <span className="absolute left-3 top-3 rounded-md bg-white/95 px-2 py-1 text-[8px] font-extrabold uppercase tracking-wide text-navy-900">
@@ -241,6 +246,13 @@ export default function CustomerMarketplace({
               <img
                 src={selectedProduct.image}
                 alt={selectedProduct.title}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = resolveProductFallbackImage(
+                    selectedProduct.title,
+                    selectedProduct.category
+                  );
+                }}
                 className="h-full w-full object-cover"
               />
               <button

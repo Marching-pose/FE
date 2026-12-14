@@ -6,10 +6,15 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isPastHero, setIsPastHero] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [activeHref, setActiveHref] = useState(() => {
     const hash = window.location.hash;
     return NAV_LINKS.some((link) => link.href === hash) ? hash : null;
   });
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [currentUser?.avatar_url]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -142,8 +147,19 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
                       : 'bg-white/15 hover:bg-white/25 border-white/25'
                   }`}
                 >
-                  <div className="w-7 h-7 rounded-full bg-[#071527] text-amber-400 font-bold text-xs flex items-center justify-center flex-shrink-0">
-                    {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
+                  <div className="w-7 h-7 rounded-full bg-[#071527] text-amber-400 font-bold text-xs flex items-center justify-center flex-shrink-0 overflow-hidden">
+                    {currentUser.avatar_url && !avatarFailed ? (
+                      <img
+                        src={currentUser.avatar_url}
+                        alt={currentUser.name || 'Profil'}
+                        onError={() => setAvatarFailed(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : currentUser.name ? (
+                      currentUser.name.charAt(0).toUpperCase()
+                    ) : (
+                      'U'
+                    )}
                   </div>
                   <div className="text-left text-xs">
                     <span
@@ -239,8 +255,19 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
               <>
                 <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#071527] text-amber-400 font-bold text-xs flex items-center justify-center">
-                      {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
+                    <div className="w-8 h-8 rounded-full bg-[#071527] text-amber-400 font-bold text-xs flex items-center justify-center overflow-hidden">
+                      {currentUser.avatar_url && !avatarFailed ? (
+                        <img
+                          src={currentUser.avatar_url}
+                          alt={currentUser.name || 'Profil'}
+                          onError={() => setAvatarFailed(true)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : currentUser.name ? (
+                        currentUser.name.charAt(0).toUpperCase()
+                      ) : (
+                        'U'
+                      )}
                     </div>
                     <div>
                       <h4 className="text-xs font-bold text-slate-900">{currentUser.name}</h4>

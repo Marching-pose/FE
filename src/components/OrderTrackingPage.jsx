@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 import { ordersApi } from '../services/api';
-import { mapBackendOrderToCustomerOrder } from '../utils/mappers';
+import { ORDER_STATUS_LABEL, mapBackendOrderToCustomerOrder } from '../utils/mappers';
 
 const STEP_DEFINITIONS = [
   {
@@ -46,6 +46,19 @@ const STATUS_PROGRESS = {
   siap_kirim: { stepIndex: 2, percent: 85 },
   selesai: { stepIndex: 3, percent: 100 },
   dibatalkan: { stepIndex: -1, percent: 0 },
+};
+
+const formatLogTimestamp = (ts) => {
+  if (!ts) return null;
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 };
 
 const formatRupiah = (amount) =>
@@ -148,6 +161,12 @@ export default function OrderTrackingPage({
   const isCancelled = activeOrder.orderStatus === 'dibatalkan';
   const statusMeta = STATUS_PROGRESS[activeOrder.orderStatus] || { stepIndex: 0, percent: 25 };
   const progress = statusMeta.percent;
+  const statusLogs = Array.isArray(activeOrder.statusLogs) ? activeOrder.statusLogs : [];
+  const cancelledLog = isCancelled
+    ? [...statusLogs]
+        .reverse()
+        .find((log) => (log.to_status || log.status) === 'dibatalkan')
+    : null;
   const progressSteps = STEP_DEFINITIONS.map((step, index) => {
     let state = 'upcoming';
     if (!isCancelled && statusMeta.stepIndex >= 0) {
@@ -157,19 +176,14 @@ export default function OrderTrackingPage({
         state = 'current';
       }
     }
-    const matchingLog = activeOrder.statusLogs?.find(
-      (log) => log.to_status === step.key || log.status === step.key
-    );
-    const logTime = matchingLog?.created_at
-      ? new Date(matchingLog.created_at).toLocaleDateString('id-ID', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        })
-      : null;
+    const matchingLog = [...statusLogs]
+      .reverse()
+      .find((log) => log.to_status === step.key || log.status === step.key);
+    const logTime = formatLogTimestamp(matchingLog?.created_at);
     return {
       ...step,
       state,
+      logNote: matchingLog?.note || '',
       date:
         logTime ||
         (index === 0
@@ -298,9 +312,21 @@ export default function OrderTrackingPage({
         </div>
 
         {isCancelled ? (
-          <div className="mt-4 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-700">
-            <XCircle className="h-5 w-5 shrink-0" />
-            <span>Pesanan ini berstatus Dibatalkan.</span>
+          <div className="mt-4 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-semibold text-rose-700">
+            <XCircle className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <span>Pesanan ini berstatus Dibatalkan.</span>
+              {cancelledLog?.created_at && (
+                <p className="mt-1 text-[10px] font-medium text-rose-600">
+                  Waktu: {formatLogTimestamp(cancelledLog.created_at)}
+                </p>
+              )}
+              {cancelledLog?.note && (
+                <p className="mt-0.5 text-[10px] font-normal text-rose-700">
+                  Catatan: {cancelledLog.note}
+                </p>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -357,11 +383,39 @@ export default function OrderTrackingPage({
                   </div>
                   <h4 className="mt-3 text-[11px] font-extrabold text-navy-900">{step.label}</h4>
                   <p className="mt-1 text-[8px] font-semibold text-slate-400">{step.date}</p>
-                  <p className="mt-2 text-[9px] leading-relaxed text-slate-500">{step.detail}</p>
+                  <p className="mt-2 text-[9px] leading-relaxed text-slate-500">
+                    {step.logNote || step.detail}
+                  </p>
                 </article>
               ))}
             </div>
           </>
+        )}
+
+        {statusLogs.length > 0 && (
+          <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+            <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+              Riwayat Log Status Workshop
+            </p>
+            <div className="mt-2 space-y-1.5">
+              {statusLogs.map((log, idx) => (
+                <div
+                  key={log.id || idx}
+                  className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600"
+                >
+                  <span>
+                    <strong className="text-navy-900">
+                      {ORDER_STATUS_LABEL[log.to_status] || log.to_status}
+                    </strong>
+                    {log.note ? ` — ${log.note}` : ''}
+                  </span>
+                  <span className="text-[9px] text-slate-400">
+                    {formatLogTimestamp(log.created_at) || '-'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </section>
 

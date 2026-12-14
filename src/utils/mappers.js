@@ -109,15 +109,16 @@ export function mapBackendTestimonial(t, idx = 0) {
   return {
     id: t.id ?? `testi-${idx}`,
     name: authorName,
-    role: t.role || t.institution_name || fallback?.role || 'Pelanggan Workshop',
+    role: t.author_role || t.institution_name || fallback?.role || 'Instansi / Sekolah',
     school: institutionName,
     avatarText: getInitials(authorName),
     avatarBg: fallback?.avatarBg || AVATAR_COLORS[idx % AVATAR_COLORS.length],
     quote: t.content || fallback?.quote || '',
     rating: Number(t.rating || 5),
-    image: t.image_url || fallback?.image || '/testimonials/testi-marchingpose-konsumen.jpg',
+    image: t.image_url || fallback?.image || '/testimonials/testi-aba-karanganyar.jpg',
     tag: t.institution_name ? 'Sekolah & Instansi' : fallback?.tag || 'Pelanggan Terverifikasi',
     imageCaption: t.institution_name || fallback?.imageCaption || 'Dokumentasi Marching Pose',
+    eventDate: t.event_date || fallback?.eventDate || '',
     created_at: t.created_at,
   };
 }
@@ -138,6 +139,16 @@ function formatWaPhoneDisplay(wa = '') {
 export function mapBackendStoreInfo(raw) {
   if (!raw || typeof raw !== 'object') return WORKSHOP_INFO;
   const whatsappNumber = raw.whatsapp_number || WORKSHOP_INFO.whatsappNumber;
+  const mapsUrl = isPlaceholderTodo(raw.maps_url) ? WORKSHOP_INFO.mapsEmbedUrl : raw.maps_url;
+  const latitude =
+    raw.latitude !== null && raw.latitude !== undefined && Number.isFinite(Number(raw.latitude))
+      ? Number(raw.latitude)
+      : WORKSHOP_INFO.lat;
+  const longitude =
+    raw.longitude !== null && raw.longitude !== undefined && Number.isFinite(Number(raw.longitude))
+      ? Number(raw.longitude)
+      : WORKSHOP_INFO.lng;
+
   return {
     ...WORKSHOP_INFO,
     name: isPlaceholderTodo(raw.name) ? WORKSHOP_INFO.name : raw.name,
@@ -145,6 +156,13 @@ export function mapBackendStoreInfo(raw) {
     description: isPlaceholderTodo(raw.description) ? WORKSHOP_INFO.description : raw.description,
     address: isPlaceholderTodo(raw.address) ? WORKSHOP_INFO.address : raw.address,
     hours: isPlaceholderTodo(raw.operating_hours) ? WORKSHOP_INFO.hours : raw.operating_hours,
+    email: isPlaceholderTodo(raw.email) ? WORKSHOP_INFO.email : raw.email,
+    mapsUrl,
+    mapsEmbedUrl: mapsUrl,
+    latitude,
+    longitude,
+    lat: latitude,
+    lng: longitude,
     whatsappNumber,
     phone: formatWaPhoneDisplay(whatsappNumber),
     paymentInfo: isPlaceholderTodo(raw.payment_info) ? WORKSHOP_INFO.paymentInfo : raw.payment_info,
@@ -242,17 +260,24 @@ export function mapBackendOrderToCustomerOrder(o) {
     image: firstItem
       ? resolveProductFallbackImage(firstItem.product_name_snapshot)
       : '/costumes/seragam-pasukan-drumband.jpg',
-    items: items.map((it) => ({
-      id: it.id,
-      productId: it.product_id,
-      name: it.product_name_snapshot,
-      qty: Number(it.quantity || 1),
-      price: it.unit_price_snapshot !== null && it.unit_price_snapshot !== undefined ? Number(it.unit_price_snapshot) : null,
-      subtotal: it.subtotal !== null && it.subtotal !== undefined ? Number(it.subtotal) : null,
-      material: it.material_spec || '',
-      size: it.size_spec || '',
-      notes: it.customer_notes || '',
-    })),
+    items: items.map((it) => {
+      const rawSubtotal = it.subtotal_snapshot ?? it.subtotal;
+      return {
+        id: it.id,
+        productId: it.product_id,
+        name: it.product_name_snapshot,
+        qty: Number(it.quantity || 1),
+        price:
+          it.unit_price_snapshot !== null && it.unit_price_snapshot !== undefined
+            ? Number(it.unit_price_snapshot)
+            : null,
+        subtotal:
+          rawSubtotal !== null && rawSubtotal !== undefined ? Number(rawSubtotal) : null,
+        material: it.material_spec || '',
+        size: it.size_spec || '',
+        notes: it.customer_notes || '',
+      };
+    }),
     statusLogs: Array.isArray(o.status_logs) ? o.status_logs : [],
     raw: o,
   };
@@ -315,6 +340,7 @@ export function mapBackendOrderToAdminOrder(o) {
     adminNotes: o.admin_notes || '',
     progress: progressMap[o.order_status] ?? 20,
     items,
+    statusLogs: Array.isArray(o.status_logs) ? o.status_logs : [],
     raw: o,
   };
 }
@@ -327,6 +353,8 @@ export function mapBackendCustomerToAdminCustomer(c) {
     phone_wa: c.phone_wa || '-',
     institution_name: c.institution_name || '-',
     address: c.address || '-',
+    province: c.province || '',
+    avatar_url: c.avatar_url || null,
     is_active: c.is_active !== false,
     orders_count: Number(c.orders_count ?? c.total_orders ?? 0),
     total_spent: Number(c.total_spent ?? c.total_omzet ?? 0),

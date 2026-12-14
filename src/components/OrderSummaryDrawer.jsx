@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Building2,
   CreditCard,
   Eye,
   Info,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { ordersApi } from '../services/api';
+import { INDONESIA_PROVINCES } from '../utils/upload';
 
 const formatRupiah = (amount) =>
   new Intl.NumberFormat('id-ID', {
@@ -24,21 +26,6 @@ const formatRupiah = (amount) =>
     currency: 'IDR',
     maximumFractionDigits: 0,
   }).format(amount || 0);
-
-const PROVINCES = [
-  'D.I. Yogyakarta',
-  'Jawa Tengah',
-  'Jawa Timur',
-  'Jawa Barat',
-  'DKI Jakarta',
-  'Banten',
-  'Sumatera Utara',
-  'Kalimantan Timur',
-  'Sulawesi Selatan',
-  'Bali',
-  'Maluku',
-  'Papua',
-];
 
 export default function OrderSummaryDrawer({
   isOpen,
@@ -54,8 +41,9 @@ export default function OrderSummaryDrawer({
 }) {
   const [recipientName, setRecipientName] = useState(profile?.name || '');
   const [recipientPhone, setRecipientPhone] = useState(profile?.phone_wa || '');
+  const [institutionName, setInstitutionName] = useState(profile?.institution_name || '');
   const [shippingAddress, setShippingAddress] = useState(profile?.address || '');
-  const [shippingProvince, setShippingProvince] = useState('');
+  const [shippingProvince, setShippingProvince] = useState(profile?.province || '');
   const [paymentScheme, setPaymentScheme] = useState('dp_50'); // 'dp_50' | 'full_payment'
   const [generalNotes, setGeneralNotes] = useState('');
   const [waPreview, setWaPreview] = useState(null);
@@ -67,13 +55,24 @@ export default function OrderSummaryDrawer({
     if (!isOpen) return;
     setRecipientName((prev) => prev || profile?.name || '');
     setRecipientPhone((prev) => prev || profile?.phone_wa || '');
+    setInstitutionName((prev) => prev || profile?.institution_name || '');
+    setShippingProvince((prev) => prev || profile?.province || '');
     setShippingAddress((prev) => prev || profile?.address || '');
     setFormError('');
   }, [isOpen, profile]);
 
   useEffect(() => {
     setWaPreview(null);
-  }, [cartItems, paymentScheme, shippingProvince, shippingAddress, recipientName, recipientPhone, generalNotes]);
+  }, [
+    cartItems,
+    paymentScheme,
+    institutionName,
+    shippingProvince,
+    shippingAddress,
+    recipientName,
+    recipientPhone,
+    generalNotes,
+  ]);
 
   if (!isOpen) return null;
 
@@ -112,6 +111,9 @@ export default function OrderSummaryDrawer({
       payment_scheme: paymentScheme,
       items,
     };
+    if (institutionName.trim()) {
+      payload.institution_name = institutionName.trim();
+    }
     if (shippingProvince.trim()) {
       payload.shipping_province = shippingProvince.trim();
     }
@@ -249,24 +251,39 @@ export default function OrderSummaryDrawer({
               </label>
             </div>
 
-            <label className="block text-[9px] font-bold text-slate-600">
-              Provinsi Tujuan Pengiriman <span className="font-normal text-slate-400">(Opsional)</span>
-              <span className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <input
-                  list="order-province-options"
-                  value={shippingProvince}
-                  onChange={(e) => setShippingProvince(e.target.value)}
-                  placeholder="Contoh: D.I. Yogyakarta / Jawa Tengah"
-                  className="w-full text-[10px] font-normal outline-none"
-                />
-              </span>
-              <datalist id="order-province-options">
-                {PROVINCES.map((prov) => (
-                  <option key={prov} value={prov} />
-                ))}
-              </datalist>
-            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-[9px] font-bold text-slate-600">
+                Nama Sekolah / Instansi <span className="font-normal text-slate-400">(Opsional)</span>
+                <span className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <input
+                    value={institutionName}
+                    onChange={(e) => setInstitutionName(e.target.value)}
+                    placeholder="Contoh: SMAN 1 Sleman"
+                    className="w-full text-[10px] font-normal outline-none"
+                  />
+                </span>
+              </label>
+
+              <label className="block text-[9px] font-bold text-slate-600">
+                Provinsi Tujuan Pengiriman <span className="font-normal text-slate-400">(Opsional)</span>
+                <span className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <input
+                    list="order-province-options"
+                    value={shippingProvince}
+                    onChange={(e) => setShippingProvince(e.target.value)}
+                    placeholder="Contoh: D.I. Yogyakarta"
+                    className="w-full text-[10px] font-normal outline-none"
+                  />
+                </span>
+                <datalist id="order-province-options">
+                  {INDONESIA_PROVINCES.map((prov) => (
+                    <option key={prov} value={prov} />
+                  ))}
+                </datalist>
+              </label>
+            </div>
 
             <label className="block text-[9px] font-bold text-slate-600">
               Alamat Tujuan Pengiriman *

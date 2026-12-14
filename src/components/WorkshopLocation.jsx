@@ -1,15 +1,31 @@
 import React from 'react';
 import { WORKSHOP_INFO } from '../data/mockData';
-import { MapPin, Clock, Phone, Navigation, ExternalLink } from 'lucide-react';
+import { MapPin, Clock, Phone, Mail, Navigation, ExternalLink } from 'lucide-react';
 
 export default function WorkshopLocation({ storeInfo = WORKSHOP_INFO }) {
   const address = storeInfo?.address || WORKSHOP_INFO.address;
   const hours = storeInfo?.hours || WORKSHOP_INFO.hours;
   const phone = storeInfo?.phone || WORKSHOP_INFO.phone;
+  const email = storeInfo?.email || WORKSHOP_INFO.email;
+  const latitude = storeInfo?.latitude ?? storeInfo?.lat;
+  const longitude = storeInfo?.longitude ?? storeInfo?.lng;
+  const hasCoords =
+    latitude !== null &&
+    latitude !== undefined &&
+    longitude !== null &&
+    longitude !== undefined &&
+    Number.isFinite(Number(latitude)) &&
+    Number.isFinite(Number(longitude));
   const mapsUrl =
+    storeInfo?.mapsUrl ||
+    storeInfo?.maps_url ||
     storeInfo?.mapsEmbedUrl ||
-    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-  const iframeSrc = `https://maps.google.com/maps?q=${encodeURIComponent(address)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+    (hasCoords
+      ? `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`);
+  const iframeSrc = hasCoords
+    ? `https://maps.google.com/maps?q=${Number(latitude)},${Number(longitude)}&t=&z=16&ie=UTF8&iwloc=&output=embed`
+    : `https://maps.google.com/maps?q=${encodeURIComponent(address)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
 
   const openGoogleMaps = () => {
     window.open(mapsUrl, '_blank', 'noopener,noreferrer');
@@ -72,11 +88,17 @@ export default function WorkshopLocation({ storeInfo = WORKSHOP_INFO }) {
                 </div>
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Kontak Resmi WhatsApp
+                    Kontak Resmi WhatsApp &amp; Email
                   </h4>
                   <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-0.5">
                     WhatsApp: {phone}
                   </p>
+                  {email && (
+                    <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                      <Mail className="w-3 h-3 text-slate-400" />
+                      <span>{email}</span>
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

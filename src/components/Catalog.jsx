@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PRODUCTS } from '../data/mockData';
+import { resolveProductFallbackImage } from '../utils/mappers';
 import {
   Sparkles,
   ChevronRight,
@@ -143,6 +144,10 @@ export default function Catalog({ products = PRODUCTS, categories = [], onSelect
                   <img
                     src={product.image}
                     alt={product.title}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = resolveProductFallbackImage(product.title, product.category);
+                    }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
 

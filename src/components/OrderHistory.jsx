@@ -41,6 +41,7 @@ export default function OrderHistory({
   isLoading = false,
   onRepeatOrder,
   onTrackOrder,
+  storeInfo,
 }) {
   const [activeFilter, setActiveFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -222,9 +223,22 @@ export default function OrderHistory({
                         {order.paymentStatus}
                       </p>
                       <h4 className="mt-1 text-sm font-extrabold text-navy-900">{order.title}</h4>
-                      <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+                      <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
                         {order.description}
                       </p>
+                      {order.items?.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {order.items.map((it, idx) => (
+                            <span
+                              key={it.id || idx}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[9px] font-semibold text-slate-700"
+                            >
+                              <span>{it.name}</span>
+                              <span className="font-extrabold text-navy-900">&times;{it.qty}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <p className="mt-2 flex items-center gap-1 text-[9px] font-semibold text-slate-500">
                         <Package className="h-3 w-3" /> {order.itemsCount} item pesanan
                       </p>
@@ -304,7 +318,12 @@ export default function OrderHistory({
           )}
         </section>
 
-        <RepeatOrder orders={orders} onRepeatOrder={handleRepeatClick} repeatingOrderId={repeatingOrderId} />
+        <RepeatOrder
+          orders={orders}
+          onRepeatOrder={handleRepeatClick}
+          repeatingOrderId={repeatingOrderId}
+          storeInfo={storeInfo}
+        />
       </div>
 
       {/* Modal Detail Pesanan */}

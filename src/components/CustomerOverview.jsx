@@ -33,15 +33,37 @@ const PROGRESS_BY_STATUS = {
 export default function CustomerOverview({
   profile,
   orders = [],
+  orderSummary = null,
   onNavigatePage,
   onTrackOrder,
 }) {
-  const totalOrders = orders.length;
-  const waitingDpCount = orders.filter((o) => o.orderStatus === 'menunggu_dp').length;
-  const inProgressCount = orders.filter(
-    (o) => o.orderStatus === 'dalam_produksi' || o.orderStatus === 'siap_kirim'
-  ).length;
-  const completedCount = orders.filter((o) => o.orderStatus === 'selesai').length;
+  const byStatus = orderSummary?.orders_by_status || {};
+  const totalOrders = orderSummary?.total_orders ?? orders.length;
+  const waitingDpCount =
+    byStatus.menunggu_dp ?? orders.filter((o) => o.orderStatus === 'menunggu_dp').length;
+  const inProgressCount = orderSummary?.orders_by_status
+    ? Number(byStatus.dalam_produksi || 0) + Number(byStatus.siap_kirim || 0)
+    : orders.filter(
+        (o) => o.orderStatus === 'dalam_produksi' || o.orderStatus === 'siap_kirim'
+      ).length;
+  const completedCount =
+    orderSummary?.completed_orders ??
+    byStatus.selesai ??
+    orders.filter((o) => o.orderStatus === 'selesai').length;
+  const cancelledCount =
+    orderSummary?.cancelled_orders ??
+    byStatus.dibatalkan ??
+    orders.filter((o) => o.orderStatus === 'dibatalkan').length;
+
+  const fallbackSpent = orders
+    .filter((o) => o.orderStatus !== 'dibatalkan')
+    .reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const fallbackPaid = orders.reduce((sum, o) => sum + Number(o.paidAmount || 0), 0);
+  const totalSpent = Number(orderSummary?.total_spent ?? fallbackSpent);
+  const totalPaid = Number(orderSummary?.total_paid ?? fallbackPaid);
+  const unpaidBalance = Number(
+    orderSummary?.unpaid_balance ?? Math.max(0, totalSpent - totalPaid)
+  );
 
   const activeOrders = orders.filter(
     (o) =>
@@ -124,6 +146,37 @@ export default function CustomerOverview({
               <p className="mt-1 text-base font-black">{val}</p>
             </div>
           ))}
+        </div>
+
+        {/* Ringkasan Finansial Akun dari GET /orders/summary */}
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-300">
+              Total Nilai Pesanan
+            </p>
+            <p className="mt-0.5 text-sm font-black text-white">{formatRupiah(totalSpent)}</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+              Total Sudah Dibayar
+            </p>
+            <p className="mt-0.5 text-sm font-black text-emerald-300">{formatRupiah(totalPaid)}</p>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-amber-300">
+                Sisa Tagihan
+              </p>
+              <p className="mt-0.5 text-sm font-black text-amber-300">
+                {formatRupiah(unpaidBalance)}
+              </p>
+            </div>
+            {cancelledCount > 0 && (
+              <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[9px] font-bold text-rose-200">
+                {cancelledCount} dibatalkan
+              </span>
+            )}
+          </div>
         </div>
       </section>
 
@@ -296,7 +349,7 @@ export default function CustomerOverview({
                 <p className="text-xs font-extrabold text-navy-900">Alamat Pengiriman Tersimpan</p>
                 <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
                   {hasAddress
-                    ? profile.address
+                    ? `${profile.address}${profile?.province ? `, ${profile.province}` : ''}`
                     : 'Belum ada alamat pengiriman tersimpan. Tambahkan di Pengaturan Profil agar otomatis terisi saat checkout.'}
                 </p>
               </div>

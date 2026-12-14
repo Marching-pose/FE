@@ -136,8 +136,14 @@ export async function apiRequest(path, { method = 'GET', body, params, headers =
     if (response.status === 401) {
       clearAuthSession();
     }
+    const defaultStatusMessages = {
+      413: 'Ukuran data melebihi batas maksimal server (100 KB untuk payload JSON).',
+      422: 'Data atau status pesanan tidak dapat diproses.',
+      503: 'Layanan penyimpanan server sedang tidak tersedia. Silakan coba lagi.',
+    };
     const errMessage =
       (payload && typeof payload === 'object' && payload.message) ||
+      defaultStatusMessages[response.status] ||
       `Permintaan gagal (${response.status})`;
     throw new ApiError(errMessage, {
       status: response.status,
@@ -156,6 +162,11 @@ export const authApi = {
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
   me: () => apiRequest('/auth/me'),
   updateMe: (data) => apiRequest('/auth/me', { method: 'PATCH', body: data }),
+  uploadAvatar: (file) => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    return apiRequest('/auth/me/avatar', { method: 'POST', body: formData });
+  },
   updatePassword: (data) => apiRequest('/auth/me/password', { method: 'PATCH', body: data }),
 };
 
@@ -175,6 +186,7 @@ export const ordersApi = {
   whatsappPreview: (data) => apiRequest('/whatsapp/preview', { method: 'POST', body: data }),
   createOrder: (data) => apiRequest('/orders', { method: 'POST', body: data }),
   getOrders: (params) => apiRequest('/orders', { params }),
+  getSummary: () => apiRequest('/orders/summary'),
   getOrder: (id) => apiRequest(`/orders/${id}`),
   waRedirect: (id) => apiRequest(`/orders/${id}/wa-redirect`, { method: 'POST' }),
   repeatOrder: (id) => apiRequest(`/orders/${id}/repeat`, { method: 'POST' }),
@@ -233,5 +245,29 @@ export const adminApi = {
 
   createProduct: (data) => apiRequest('/admin/products', { method: 'POST', body: data }),
   updateProduct: (id, data) => apiRequest(`/admin/products/${id}`, { method: 'PUT', body: data }),
+  uploadProductImage: (id, file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    return apiRequest(`/admin/products/${id}/image`, { method: 'POST', body: formData });
+  },
   deleteProduct: (id) => apiRequest(`/admin/products/${id}`, { method: 'DELETE' }),
+
+  getNotifications: (params) => apiRequest('/admin/notifications', { params }),
+  markNotificationRead: (id) =>
+    apiRequest(`/admin/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () =>
+    apiRequest('/admin/notifications/read-all', { method: 'PATCH' }),
+
+  getTestimonials: (params) => apiRequest('/admin/testimonials', { params }),
+  createTestimonial: (data) =>
+    apiRequest('/admin/testimonials', { method: 'POST', body: data }),
+  updateTestimonial: (id, data) =>
+    apiRequest(`/admin/testimonials/${id}`, { method: 'PATCH', body: data }),
+  uploadTestimonialImage: (id, file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    return apiRequest(`/admin/testimonials/${id}/image`, { method: 'POST', body: formData });
+  },
+  deleteTestimonial: (id) =>
+    apiRequest(`/admin/testimonials/${id}`, { method: 'DELETE' }),
 };

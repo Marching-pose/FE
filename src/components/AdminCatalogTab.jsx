@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Edit3,
@@ -10,10 +10,13 @@ import {
   Plus,
   Search,
   Trash2,
+  Upload,
   X,
   XCircle,
 } from 'lucide-react';
 import { adminApi } from '../services/api';
+import { resolveProductFallbackImage } from '../utils/mappers';
+import { formatApiError, validateImageFile } from '../utils/upload';
 
 const formatRupiah = (amount) =>
   new Intl.NumberFormat('id-ID', {
@@ -49,6 +52,17 @@ export default function AdminCatalogTab({
   });
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [togglingProductId, setTogglingProductId] = useState(null);
+  const [selectedImageFile, setSelectedImageFile] = useState(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+  const [imageError, setImageError] = useState('');
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const imageInputRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+    };
+  }, [imagePreviewUrl]);
 
   // Category Modal State
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -87,8 +101,19 @@ export default function AdminCatalogTab({
   }, [products]);
 
   // ================= PRODUCT HANDLERS =================
+  const resetImageSelection = () => {
+    setSelectedImageFile(null);
+    setImagePreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return '';
+    });
+    setImageError('');
+    if (imageInputRef.current) imageInputRef.current.value = '';
+  };
+
   const openCreateProductModal = () => {
     setEditingProduct(null);
+    resetImageSelection();
     setProductForm({
       category_id: categories[0] ? String(categories[0].id) : '',
       name: '',
@@ -104,6 +129,7 @@ export default function AdminCatalogTab({
 
   const openEditProductModal = (prod) => {
     setEditingProduct(prod);
+    resetImageSelection();
     setProductForm({
       category_id: prod.categoryId ? String(prod.categoryId) : categories[0] ? String(categories[0].id) : '',
       name: prod.title || '',
@@ -118,6 +144,26 @@ export default function AdminCatalogTab({
     setIsProductModalOpen(true);
   };
 
+  const handleSelectProductImage = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImageError('');
+
+    const validation = validateImageFile(file);
+    if (!validation.valid) {
+      setImageError(validation.error);
+      onToast?.(validation.error);
+      e.target.value = '';
+      return;
+    }
+
+    setSelectedImageFile(file);
+    setImagePreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
+  };
+
   const handleSaveProduct = async (e) => {
     e.preventDefault();
     if (!productForm.category_id || !productForm.name.trim()) {
@@ -126,6 +172,7 @@ export default function AdminCatalogTab({
     }
 
     setIsSavingProduct(true);
+    setImageError('');
     try {
       const payload = {
         category_id: Number(productForm.category_id),
@@ -134,21 +181,55 @@ export default function AdminCatalogTab({
         base_price: productForm.base_price !== '' ? Number(productForm.base_price) : null,
         default_material: productForm.default_material.trim() || undefined,
         default_size_info: productForm.default_size_info.trim() || undefined,
-        image_url: productForm.image_url.trim() || null,
         is_available: Boolean(productForm.is_available),
       };
-
-      if (editingProduct) {
-        await adminApi.updateProduct(editingProduct.id, payload);
-        onToast?.(`Produk "${payload.name}" berhasil diperbarui.`);
-      } else {
-        await adminApi.createProduct(payload);
-        onToast?.(`Produk "${payload.name}" berhasil ditambahkan ke katalog.`);
+      if (!selectedImageFile) {
+        payload.image_url = productForm.image_url.trim() || null;
       }
+
+      let savedId = editingProduct?.id;
+      let createdRecord = null;
+      if (editingProduct) {
+        const res = await adminApi.updateProduct(editingProduct.id, payload);
+        savedId = res?.data?.id ?? res?.data?.product?.id ?? editingProduct.id;
+      } else {
+        const res = await adminApi.createProduct(payload);
+        createdRecord = res?.data?.product || res?.data;
+        savedId = createdRecord?.id;
+      }
+
+      if (selectedImageFile && savedId) {
+        setIsUploadingImage(true);
+        try {
+          const imgRes = await adminApi.uploadProductImage(savedId, selectedImageFile);
+          const uploadedUrl = imgRes?.data?.image_url || imgRes?.data?.product?.image_url || '';
+          if (uploadedUrl) {
+            setProductForm((prev) => ({ ...prev, image_url: uploadedUrl }));
+          }
+          resetImageSelection();
+        } catch (uploadErr) {
+          const msg = formatApiError(uploadErr, 'Produk tersimpan, tetapi gagal mengunggah foto.');
+          setImageError(msg);
+          onToast?.(msg);
+          if (!editingProduct && createdRecord) {
+            setEditingProduct({ id: savedId, title: payload.name, raw: createdRecord });
+          }
+          await onRefresh?.();
+          return;
+        } finally {
+          setIsUploadingImage(false);
+        }
+      }
+
+      onToast?.(
+        editingProduct
+          ? `Produk "${payload.name}" berhasil diperbarui.`
+          : `Produk "${payload.name}" berhasil ditambahkan ke katalog.`
+      );
       setIsProductModalOpen(false);
       await onRefresh?.();
     } catch (err) {
-      alert(err.errors?.[0]?.message || err.message || 'Gagal menyimpan produk.');
+      alert(formatApiError(err, 'Gagal menyimpan produk.'));
     } finally {
       setIsSavingProduct(false);
     }
@@ -358,6 +439,13 @@ export default function AdminCatalogTab({
                             <img
                               src={prod.image}
                               alt={prod.title}
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = resolveProductFallbackImage(
+                                  prod.title,
+                                  prod.category
+                                );
+                              }}
                               className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100"
                             />
                             <div className="min-w-0 max-w-xs">
@@ -636,30 +724,79 @@ export default function AdminCatalogTab({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  URL Gambar Produk <span className="font-normal text-slate-400">(Opsional)</span>
+              <div className="space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Foto Produk <span className="font-normal text-slate-400">(JPG/PNG/WebP, maks. 4 MB)</span>
                 </label>
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <ImageIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="url"
-                      placeholder="https://..."
-                      value={productForm.image_url}
-                      onChange={(e) =>
-                        setProductForm({ ...productForm, image_url: e.target.value })
-                      }
-                      className="w-full pl-9 pr-3.5 py-2.5 text-xs border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-                  {productForm.image_url.trim() && (
+
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-3">
+                  {(imagePreviewUrl || productForm.image_url.trim()) ? (
                     <img
-                      src={productForm.image_url}
-                      alt="Preview"
-                      className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                      src={imagePreviewUrl || productForm.image_url}
+                      alt="Preview Foto Produk"
+                      className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0 bg-white"
                     />
+                  ) : (
+                    <div className="w-14 h-14 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-400 shrink-0">
+                      <ImageIcon className="w-5 h-5" />
+                    </div>
                   )}
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold text-slate-800 truncate">
+                      {selectedImageFile ? selectedImageFile.name : 'Unggah file foto produk'}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      {selectedImageFile
+                        ? `${(selectedImageFile.size / 1024 / 1024).toFixed(2)} MB · Akan diunggah ke Supabase Storage`
+                        : 'Pilih foto dari perangkat atau isi URL gambar di bawah.'}
+                    </p>
+                  </div>
+
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleSelectProductImage}
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => imageInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-navy-900 hover:bg-slate-100"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-amber-600" />
+                      <span>{selectedImageFile ? 'Ganti File' : 'Pilih Foto'}</span>
+                    </button>
+                    {selectedImageFile && (
+                      <button
+                        type="button"
+                        onClick={resetImageSelection}
+                        className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-100"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {imageError && (
+                  <p className="text-[11px] font-semibold text-rose-600">{imageError}</p>
+                )}
+
+                <div className="relative">
+                  <ImageIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="url"
+                    disabled={Boolean(selectedImageFile)}
+                    placeholder="Atau tempel URL gambar eksternal (https://...) - opsional"
+                    value={productForm.image_url}
+                    onChange={(e) =>
+                      setProductForm({ ...productForm, image_url: e.target.value })
+                    }
+                    className="w-full pl-9 pr-3.5 py-2.5 text-xs border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100 disabled:text-slate-400"
+                  />
                 </div>
               </div>
 
@@ -685,11 +822,21 @@ export default function AdminCatalogTab({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSavingProduct}
+                  disabled={isSavingProduct || isUploadingImage}
                   className="px-6 py-2.5 rounded-xl bg-[#0f2744] hover:bg-slate-900 text-white font-bold shadow-md disabled:opacity-60 inline-flex items-center gap-2"
                 >
-                  {isSavingProduct && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{editingProduct ? 'Simpan Perubahan' : 'Simpan Produk'}</span>
+                  {(isSavingProduct || isUploadingImage) && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>
+                    {isUploadingImage
+                      ? 'Mengunggah Foto...'
+                      : isSavingProduct
+                        ? 'Menyimpan...'
+                        : editingProduct
+                          ? 'Simpan Perubahan'
+                          : 'Simpan Produk'}
+                  </span>
                 </button>
               </div>
             </form>
