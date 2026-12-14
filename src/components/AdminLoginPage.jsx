@@ -36,6 +36,14 @@ export default function AdminLoginPage({
   const [rememberSession, setRememberSession] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [spotlight, setSpotlight] = useState({ x: 50, y: 40, active: false });
+
+  const handleBackdropMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setSpotlight({ x, y, active: true });
+  };
 
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     try {
@@ -118,9 +126,32 @@ export default function AdminLoginPage({
   const waNumber = storeInfo?.whatsappNumber || WORKSHOP_INFO.whatsappNumber;
 
   return (
-    <div className="min-h-screen bg-[#f8fafd] flex flex-col justify-between font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900 relative overflow-hidden">
-      <div className="absolute top-0 left-0 w-96 h-96 bg-blue-100/40 rounded-full blur-3xl pointer-events-none -translate-x-1/3 -translate-y-1/3"></div>
-      <div className="absolute bottom-0 right-0 w-96 h-96 bg-amber-100/35 rounded-full blur-3xl pointer-events-none translate-x-1/3 translate-y-1/3"></div>
+    <div
+      onMouseMove={handleBackdropMouseMove}
+      onMouseLeave={() => setSpotlight((prev) => ({ ...prev, active: false }))}
+      className="min-h-screen bg-[#f8fafd] flex flex-col justify-between font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900 relative overflow-hidden"
+    >
+      {/* Subtle Blue + Gold Mesh Gradient & Animated Aurora Orbs */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle at 14% 18%, rgba(245, 158, 11, 0.14) 0%, transparent 46%), radial-gradient(circle at 86% 24%, rgba(37, 99, 235, 0.14) 0%, transparent 48%), radial-gradient(circle at 80% 85%, rgba(245, 158, 11, 0.12) 0%, transparent 44%), radial-gradient(circle at 18% 82%, rgba(29, 78, 216, 0.12) 0%, transparent 46%)',
+        }}
+      />
+      <div className="animate-aurora-slow absolute -top-24 -left-24 w-[28rem] h-[28rem] bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="animate-aurora-reverse absolute -bottom-24 -right-24 w-[30rem] h-[30rem] bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
+
+      {/* Interactive Cursor-Following Gold & Blue Glow */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none transition-opacity duration-500"
+        style={{
+          opacity: spotlight.active ? 1 : 0,
+          background: `radial-gradient(520px circle at ${spotlight.x}% ${spotlight.y}%, rgba(245, 158, 11, 0.20), rgba(37, 99, 235, 0.14) 42%, transparent 72%)`,
+        }}
+      />
 
       <header className="pt-6 sm:pt-8 px-6 sm:px-10 z-10 flex items-center justify-between gap-3">
         <button
