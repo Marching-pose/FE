@@ -2157,7 +2157,7 @@ export default function AdminDashboard({
                             <div className="w-24 sm:w-32 h-1.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 shrink-0">
                               <div
                                 style={{ width: `${ord.progress}%` }}
-                                className="h-full bg-navy-900 rounded-full transition-all"
+                                className="h-full bg-[#996515] rounded-full transition-all"
                               />
                             </div>
                             <span className="text-[11px] font-bold text-slate-600 tabular-nums">
