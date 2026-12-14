@@ -448,7 +448,7 @@ export default function AdminCatalogTab({
         {subTab === 'products' && (
           <>
           <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
-            <table className="w-full min-w-[720px] text-left text-xs">
+            <table className="admin-hover-table w-full min-w-[720px] text-left text-xs">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                 <tr>
                   <th className="py-3.5 px-4">{lang === 'en' ? 'Product' : 'Produk'}</th>
@@ -583,7 +583,7 @@ export default function AdminCatalogTab({
         {subTab === 'categories' && (
           <>
           <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
-            <table className="w-full min-w-[680px] text-left text-xs">
+            <table className="admin-hover-table w-full min-w-[680px] text-left text-xs">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                 <tr>
                   <th className="py-3.5 px-4">ID</th>

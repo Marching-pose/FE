@@ -1778,7 +1778,7 @@ export default function AdminDashboard({
                       {topProducts.map((prod, idx) => (
                         <div
                           key={prod.id}
-                          className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3"
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-200/90 hover:bg-white hover:shadow-[0_10px_24px_-6px_rgba(7,21,39,0.13)]"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-[11px] font-extrabold text-amber-300">
@@ -1855,7 +1855,7 @@ export default function AdminDashboard({
               </div>
 
               <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
-                <table className="w-full min-w-[720px] text-left text-xs">
+                <table className="admin-hover-table w-full min-w-[720px] text-left text-xs">
                   <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                     <tr>
                       <th className="py-3.5 px-4">{ta.customersTab.colCustomer}</th>
@@ -2403,7 +2403,7 @@ export default function AdminDashboard({
                 </div>
 
                 <div className="flex-1 min-h-[220px] lg:min-h-0 overflow-auto border border-slate-200 rounded-2xl print:overflow-visible">
-                  <table className="w-full min-w-[780px] text-left text-xs">
+                  <table className="admin-hover-table w-full min-w-[780px] text-left text-xs">
                     <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                       <tr>
                         <th className="py-3 px-4 whitespace-nowrap">{lang === 'en' ? 'Payment ID' : 'ID Pembayaran'}</th>

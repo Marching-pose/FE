@@ -473,4 +473,27 @@
   }
 }
 
+/* Smooth Row Hover Elevation Shadow for Admin Data Tables */
+.admin-hover-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.admin-hover-table tbody tr {
+  transition: background-color 180ms ease, box-shadow 220ms ease;
+}
+.admin-hover-table tbody td {
+  border-bottom: 1px solid #f1f5f9;
+}
+.admin-hover-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.admin-hover-table tbody tr:hover {
+  position: relative;
+  z-index: 2;
+  background-color: #ffffff !important;
+  box-shadow:
+    0 10px 26px -6px rgba(7, 21, 39, 0.14),
+    0 -3px 12px -6px rgba(7, 21, 39, 0.08);
+}
+
 
