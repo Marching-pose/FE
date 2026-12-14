@@ -217,7 +217,7 @@ export default function CustomerMarketplace({
               return (
                 <article
                   key={product.id}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                  className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#996515]/70 hover:shadow-[0_12px_28px_-8px_rgba(153,101,21,0.22)]"
                 >
                   <button
                     type="button"
@@ -240,7 +240,7 @@ export default function CustomerMarketplace({
                       {product.tagSecondary || product.default_material}
                     </span>
                     {hasMultipleVariants && isAvailable && (
-                      <span className="absolute bottom-3 right-3 rounded-md bg-amber-400/95 px-2 py-1 text-[8px] font-extrabold text-navy-900 shadow-xs">
+                      <span className="absolute bottom-3 right-3 rounded-md border border-white/15 bg-black/60 px-2 py-1 text-[8px] font-bold text-amber-300 backdrop-blur-sm shadow-xs">
                         {tm.variantsCount(variantCount)}
                       </span>
                     )}
