@@ -99,7 +99,6 @@ export default function Catalog({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {displayedProducts.map((product, idx) => {
-            const isKostum = product.category === 'kostum';
             const hasPrice = product.price !== null && product.price !== undefined;
             const hasMultipleVariants =
               Array.isArray(product.variants) && product.variants.length > 1;
@@ -135,13 +134,7 @@ export default function Catalog({
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/20 opacity-80 group-hover:opacity-90 transition-opacity"></div>
 
                     <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 pointer-events-none">
-                      <span
-                        className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md backdrop-blur-md shadow-xs truncate max-w-[54%] ${
-                          isKostum
-                            ? 'bg-amber-600/95 text-white border border-amber-400/40'
-                            : 'bg-[#071527]/95 text-white border border-white/20'
-                        }`}
-                      >
+                      <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md backdrop-blur-md shadow-xs truncate max-w-[54%] bg-[#071527]/95 text-white border border-white/20">
                         {product.categoryLabel || product.categoryName || product.tagPrimary}
                       </span>
 
