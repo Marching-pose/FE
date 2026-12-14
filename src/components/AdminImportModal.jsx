@@ -41,10 +41,22 @@ const IMPORT_ENTITY_CONFIG = {
     note: 'Mendukung mode Skip atau Upsert untuk memperbarui testimoni eksisting.',
   },
   orders: {
-    label: 'Pesanan',
+    label: 'Pesanan & Rekap Penjualan Terpadu',
     supportsUpsert: false,
     limitLabel: 'Maks. 4 MB (.xlsx / .csv)',
-    note: 'Mendukung status dalam_produksi, siap_kirim, dan selesai selama paid_amount > 0 serta otomatis mencatat pembayaran & log status. Mode duplikat khusus Skip.',
+    note: 'Data otomatis masuk dan ter-tracking ke Pelanggan, Kategori, Produk, Pesanan, Pembayaran (sesuai Tanggal), Log Status, serta Dashboard & Laporan Penjualan. Mode duplikat khusus Skip.',
+    dualFormats: [
+      {
+        title: '1. Format Standar',
+        fields:
+          'customer_email, order_code, product_name, quantity, unit_price, order_status, paid_amount, payment_scheme',
+      },
+      {
+        title: '2. Format Rekap Penjualan Gabungan (seperti data_asli.csv)',
+        fields:
+          'ID_Pesanan, Tanggal, Nama_Pelanggan, Kategori_Pelanggan, Alamat, No_HP (termasuk nomor ter-masking XXXX), Kategori_Produk, Item_Pesanan, Jumlah, Detail_Custom, Harga_Satuan, Total_Harga, Status_Pembayaran (Lunas/DP/Belum Lunas), Keterangan_Order, Momen_Kebutuhan, Wilayah, Sumber_Data',
+      },
+    ],
   },
 };
 
@@ -194,11 +206,26 @@ export default function AdminImportModal({
       } else {
         const createdCount = Number(data?.created || 0);
         const updatedCount = Number(data?.updated || 0);
-        if (createdCount > 0 || updatedCount > 0) {
+        const relatedCreated =
+          Number(data?.customers_created || 0) +
+          Number(data?.categories_created || 0) +
+          Number(data?.products_created || 0) +
+          Number(data?.payments_created || 0);
+        if (createdCount > 0 || updatedCount > 0 || relatedCreated > 0) {
           await onImportSuccess?.(data);
-          onToast?.(
-            `Import ${config.label} selesai: ${createdCount} dibuat, ${updatedCount} diperbarui.`
-          );
+          if (entity === 'orders' && relatedCreated > 0) {
+            onToast?.(
+              `Import ${config.label} selesai: ${createdCount} pesanan, ${Number(
+                data?.customers_created || 0
+              )} pelanggan, ${Number(data?.products_created || 0)} produk, ${Number(
+                data?.payments_created || 0
+              )} pembayaran.`
+            );
+          } else {
+            onToast?.(
+              `Import ${config.label} selesai: ${createdCount} dibuat, ${updatedCount} diperbarui.`
+            );
+          }
         } else {
           onToast?.(`Import ${config.label} diproses tanpa penambahan atau pembaruan baris.`);
         }
@@ -250,9 +277,21 @@ export default function AdminImportModal({
 
   const resultErrors = Array.isArray(result?.errors) ? result.errors : [];
   const createdAccounts = Array.isArray(result?.created_accounts) ? result.created_accounts : [];
+  const hasOrderSyncStats =
+    result &&
+    (entity === 'orders' ||
+      result.customers_created !== undefined ||
+      result.categories_created !== undefined ||
+      result.products_created !== undefined ||
+      result.payments_created !== undefined);
+  const relatedCreatedCount =
+    Number(result?.customers_created || 0) +
+    Number(result?.categories_created || 0) +
+    Number(result?.products_created || 0) +
+    Number(result?.payments_created || 0);
   const canContinueFromDryRun =
     Boolean(result?.dry_run) &&
-    Number(result?.created || 0) + Number(result?.updated || 0) > 0;
+    (Number(result?.created || 0) + Number(result?.updated || 0) + relatedCreatedCount > 0);
 
   return (
     <div
@@ -329,6 +368,27 @@ export default function AdminImportModal({
               <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-700" />
               <span>{config.note}</span>
             </div>
+
+            {Array.isArray(config.dualFormats) && config.dualFormats.length > 0 && (
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 space-y-2 text-[11px] text-slate-700">
+                <p className="font-extrabold text-amber-950">
+                  Mendukung Dua Format Kolom Sekaligus:
+                </p>
+                <div className="grid grid-cols-1 gap-2">
+                  {config.dualFormats.map((fmt) => (
+                    <div
+                      key={fmt.title}
+                      className="rounded-lg border border-amber-200/70 bg-white/90 px-3 py-2"
+                    >
+                      <p className="font-bold text-[#0f2744]">{fmt.title}</p>
+                      <p className="mt-0.5 font-mono text-[10px] leading-relaxed text-slate-600 break-words">
+                        {fmt.fields}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Bagian 2: Unggah File & Opsi Import */}
@@ -597,6 +657,31 @@ export default function AdminImportModal({
                   </div>
                 ))}
               </div>
+
+              {hasOrderSyncStats && (
+                <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+                  <p className="text-[11px] font-extrabold text-[#0f2744]">
+                    {result.dry_run
+                      ? 'Simulasi Entitas Terkait (Akan Dibuat Otomatis)'
+                      : 'Sinkronisasi Data Terpadu (Otomatis Dibuat / Dicatat)'}
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {[
+                      ['Pelanggan Dibuat', result.customers_created ?? 0, 'border-indigo-200 bg-indigo-50/70 text-indigo-900'],
+                      ['Kategori Dibuat', result.categories_created ?? 0, 'border-purple-200 bg-purple-50/70 text-purple-900'],
+                      ['Produk Dibuat', result.products_created ?? 0, 'border-amber-200 bg-amber-50/70 text-amber-900'],
+                      ['Pembayaran Dicatat', result.payments_created ?? 0, 'border-emerald-200 bg-emerald-50/70 text-emerald-900'],
+                    ].map(([label, val, tone]) => (
+                      <div key={label} className={`rounded-xl border p-3 ${tone}`}>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider opacity-80">
+                          {label}
+                        </span>
+                        <strong className="mt-1 block text-base font-black">{Number(val)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Errors Table */}
               {resultErrors.length > 0 && (

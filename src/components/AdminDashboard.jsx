@@ -98,8 +98,10 @@ const formatRupiah = (number) =>
   }).format(Number(number || 0));
 
 function formatWaLink(phone, message) {
-  const digits = String(phone || '').replace(/[^0-9]/g, '');
-  if (!digits) return null;
+  const raw = String(phone || '').trim();
+  if (!raw || /x/i.test(raw)) return null;
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (digits.length < 9) return null;
   const normalized = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
@@ -676,7 +678,7 @@ export default function AdminDashboard({
       showToast(`Status ${order.orderCode} diperbarui.`);
       await loadAllAdminData();
     } catch (err) {
-      alert(err.message || 'Gagal memperbarui status pesanan.');
+      alert(formatApiError(err, 'Gagal memperbarui status pesanan.'));
     }
   };
 
@@ -1909,7 +1911,7 @@ export default function AdminDashboard({
                     className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
                   >
                     <Upload className="w-4 h-4 text-[#996515]" />
-                    <span>Import Excel / CSV</span>
+                    <span>Import Pesanan / Rekap</span>
                   </button>
                   <button
                     type="button"
@@ -2127,6 +2129,15 @@ export default function AdminDashboard({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setImportEntity('orders')}
+                    className="px-4 py-2 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition-colors flex items-center gap-1.5"
+                  >
+                    <Upload className="w-4 h-4 text-[#996515]" />
+                    <span>Import Rekap Excel / CSV</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => window.print()}
@@ -3381,7 +3392,16 @@ export default function AdminDashboard({
         isOpen={Boolean(importEntity)}
         entity={importEntity || 'customers'}
         onClose={() => setImportEntity(null)}
-        onImportSuccess={loadAllAdminData}
+        onImportSuccess={async (data) => {
+          await loadAllAdminData();
+          if (
+            importEntity === 'orders' ||
+            Number(data?.categories_created || 0) > 0 ||
+            Number(data?.products_created || 0) > 0
+          ) {
+            await onCatalogUpdated?.();
+          }
+        }}
         onToast={showToast}
       />
 
