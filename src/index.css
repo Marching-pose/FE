@@ -473,21 +473,26 @@
   }
 }
 
-/* Smooth Row Hover Elevation Shadow for Admin Data Tables */
-.admin-hover-table {
+/* Smooth Row Hover Elevation Shadow for Admin & Customer Data Tables */
+.admin-hover-table,
+.customer-dashboard table {
   border-collapse: separate;
   border-spacing: 0;
 }
-.admin-hover-table tbody tr {
+.admin-hover-table tbody tr,
+.customer-dashboard table tbody tr {
   transition: background-color 180ms ease, box-shadow 220ms ease;
 }
-.admin-hover-table tbody td {
+.admin-hover-table tbody td,
+.customer-dashboard table tbody td {
   border-bottom: 1px solid #f1f5f9;
 }
-.admin-hover-table tbody tr:last-child td {
+.admin-hover-table tbody tr:last-child td,
+.customer-dashboard table tbody tr:last-child td {
   border-bottom: none;
 }
-.admin-hover-table tbody tr:hover {
+.admin-hover-table tbody tr:hover,
+.customer-dashboard table tbody tr:hover {
   position: relative;
   z-index: 2;
   background-color: rgba(153, 101, 21, 0.08) !important;

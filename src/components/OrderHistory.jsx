@@ -204,7 +204,7 @@ export default function OrderHistory({
               return (
                 <article
                   key={order.id}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/35 hover:bg-[#996515]/[0.06] hover:shadow-[0_10px_26px_-6px_rgba(153,101,21,0.22)]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-semibold text-slate-500">

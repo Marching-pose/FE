@@ -35,7 +35,10 @@ export default function RepeatOrder({
           repeatableOrders.slice(0, 5).map((order) => {
             const isRepeating = repeatingOrderId === order.id;
             return (
-              <article key={order.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+              <article
+                key={order.id}
+                className="rounded-xl border border-slate-100 bg-slate-50 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/35 hover:bg-[#996515]/[0.08] hover:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.20)]"
+              >
                 <div className="flex gap-3">
                   <img src={order.image} alt="" className="h-14 w-14 rounded-lg object-cover" />
                   <div className="min-w-0 flex-1">

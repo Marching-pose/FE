@@ -238,7 +238,7 @@ export default function CustomerOverview({
                 return (
                   <article
                     key={order.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 transition hover:border-amber-300 hover:bg-white"
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/35 hover:bg-[#996515]/[0.07] hover:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.22)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -363,7 +363,7 @@ export default function CustomerOverview({
                 key={id}
                 type="button"
                 onClick={() => onNavigatePage(id)}
-                className="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-amber-400 hover:bg-white"
+                className="group flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/35 hover:bg-[#996515]/[0.08] hover:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.22)]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-amber-300">
                   <Icon className="h-4 w-4" />
