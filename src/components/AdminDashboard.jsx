@@ -2068,11 +2068,11 @@ export default function AdminDashboard({
                           }
                         }}
                         aria-expanded={isExpanded}
-                        className={`cursor-pointer rounded-2xl border bg-white px-4 py-3.5 transition-all hover:border-amber-400 hover:shadow-xs ${
-                          ord.rawStatus === 'menunggu_dp'
-                            ? 'border-amber-300/90 bg-amber-50/20'
-                            : 'border-slate-200'
-                        } ${isExpanded ? 'shadow-sm ring-1 ring-amber-200/70' : ''}`}
+                        className={`group cursor-pointer rounded-2xl border bg-white px-4 py-3.5 transition-all hover:border-slate-300 hover:shadow-xs ${
+                          isExpanded
+                            ? 'border-slate-300 shadow-sm ring-1 ring-slate-200/80'
+                            : 'border-slate-200/90'
+                        }`}
                       >
                         {/* Compact Summary Header Row */}
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
@@ -2080,8 +2080,8 @@ export default function AdminDashboard({
                             <span
                               className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-transform duration-200 ${
                                 isExpanded
-                                  ? 'rotate-180 border-amber-300 bg-amber-50 text-amber-700'
-                                  : 'border-slate-200 bg-slate-50 text-slate-500'
+                                  ? 'rotate-180 border-navy-900/20 bg-navy-900 text-amber-300'
+                                  : 'border-slate-200 bg-slate-50 text-slate-500 group-hover:border-slate-300 group-hover:text-navy-900'
                               }`}
                             >
                               <ChevronDown className="h-3.5 w-3.5" />
@@ -2089,7 +2089,7 @@ export default function AdminDashboard({
 
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-mono text-[11px] font-bold text-blue-900 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                                <span className="font-mono text-[11px] font-bold text-navy-900 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/80">
                                   {ord.orderCode}
                                 </span>
                                 <h3 className="text-sm font-extrabold text-slate-900 truncate">
@@ -2103,7 +2103,7 @@ export default function AdminDashboard({
                                 <span className="text-[11px] text-slate-400">
                                   &bull; {ord.eventDate || '-'}
                                 </span>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200/70 bg-slate-50 text-slate-600">
                                   {ord.paymentScheme}
                                 </span>
                               </div>
@@ -2118,14 +2118,18 @@ export default function AdminDashboard({
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div className="text-left lg:text-right">
-                              <strong className="text-sm font-black text-amber-900 tabular-nums block leading-tight">
+                              <strong className="text-sm font-black text-navy-900 tabular-nums block leading-tight">
                                 {ord.finalPrice > 0
                                   ? formatRupiah(ord.finalPrice)
                                   : lang === 'en'
                                     ? 'Not Agreed'
                                     : 'Belum Disepakati'}
                               </strong>
-                              <span className="block text-[10px] font-semibold text-emerald-700 mt-0.5">
+                              <span
+                                className={`block text-[10px] font-semibold mt-0.5 ${
+                                  ord.paidAmount > 0 ? 'text-emerald-700' : 'text-slate-400'
+                                }`}
+                              >
                                 {lang === 'en' ? 'Paid:' : 'Terbayar:'}{' '}
                                 {formatRupiah(ord.paidAmount)} ({ord.paymentStatus})
                               </span>
@@ -2142,7 +2146,7 @@ export default function AdminDashboard({
                                 label: statusLabels[opt.value] || opt.label,
                                 dotClass: opt.dotClass,
                               }))}
-                              triggerClassName="h-9 rounded-full border border-slate-200 bg-slate-50/90 px-3.5 text-xs font-bold text-slate-800 hover:border-amber-300 hover:bg-white focus:ring-2 focus:ring-amber-500"
+                              triggerClassName="h-9 rounded-full border border-slate-200 bg-slate-50/90 px-3.5 text-xs font-bold text-slate-800 hover:border-slate-300 hover:bg-white focus:ring-2 focus:ring-amber-500"
                             />
                           </div>
                         </div>
@@ -2153,13 +2157,13 @@ export default function AdminDashboard({
                             <div className="w-24 sm:w-32 h-1.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 shrink-0">
                               <div
                                 style={{ width: `${ord.progress}%` }}
-                                className="h-full bg-[#996515] rounded-full"
+                                className="h-full bg-navy-900 rounded-full transition-all"
                               />
                             </div>
                             <span className="text-[11px] font-bold text-slate-600 tabular-nums">
                               {ord.progress}%
                             </span>
-                            <span className="hidden sm:inline-flex items-center text-[11px] font-semibold text-amber-700">
+                            <span className="hidden sm:inline-flex items-center text-[11px] font-medium text-slate-400 group-hover:text-navy-900 transition-colors">
                               &bull;{' '}
                               {isExpanded
                                 ? lang === 'en'
@@ -2179,12 +2183,12 @@ export default function AdminDashboard({
                               type="button"
                               disabled={repeatingOrderId === ord.id}
                               onClick={() => handleRepeatAdminOrder(ord)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-navy-900 transition-colors disabled:opacity-60"
                             >
                               {repeatingOrderId === ord.id ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
-                                <Repeat2 className="w-3.5 h-3.5 text-navy-700" />
+                                <Repeat2 className="w-3.5 h-3.5 text-slate-500" />
                               )}
                               <span>Repeat Order</span>
                             </button>
@@ -2192,16 +2196,16 @@ export default function AdminDashboard({
                             <button
                               type="button"
                               onClick={() => openOrderDetailModal(ord)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-navy-900 hover:bg-slate-50"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-navy-900 transition-colors"
                             >
                               {isOrderLockedStatus(ord.rawStatus) ? (
                                 <>
-                                  <Lock className="w-3.5 h-3.5 text-slate-500" />
+                                  <Lock className="w-3.5 h-3.5 text-slate-400" />
                                   <span>{lang === 'en' ? 'View Detail' : 'Lihat Detail'}</span>
                                 </>
                               ) : (
                                 <>
-                                  <Edit3 className="w-3.5 h-3.5 text-amber-600" />
+                                  <Edit3 className="w-3.5 h-3.5 text-slate-500" />
                                   <span>
                                     {lang === 'en' ? 'Detail & Edit' : 'Detail & Edit Item'}
                                   </span>
@@ -2212,9 +2216,9 @@ export default function AdminDashboard({
                             <button
                               type="button"
                               onClick={() => openPaymentModal(ord)}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 text-[11px] font-bold text-white shadow-2xs"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#071527] hover:bg-[#0f2744] px-3 text-[11px] font-bold text-white shadow-2xs transition-colors"
                             >
-                              <CreditCard className="w-3.5 h-3.5" />
+                              <CreditCard className="w-3.5 h-3.5 text-amber-300" />
                               <span>
                                 {lang === 'en' ? 'Record Payment' : 'Catat Pembayaran'}
                               </span>
