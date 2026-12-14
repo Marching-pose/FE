@@ -196,19 +196,19 @@ export default function ProfilePage({
 
   return (
     <div className="w-full space-y-5">
-      <section className="rounded-2xl border border-navy-700 border-b-4 border-b-[#996515] bg-navy-900 p-4 text-white shadow-md sm:p-5">
-        <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-300">
-          {tp.eyebrow}
-        </p>
-        <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black text-white sm:text-xl">{tp.title}</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
+            <span className="inline-block rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+              {tp.eyebrow}
+            </span>
+            <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">{tp.title}</h2>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
               {tp.subtitle}
             </p>
           </div>
-          <div className="flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-[9px] font-extrabold text-emerald-300">
-            <ShieldCheck className="h-4 w-4 text-emerald-300" /> {tp.protectedBadge}
+          <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700">
+            <ShieldCheck className="h-4 w-4 text-emerald-600" /> {tp.protectedBadge}
           </div>
         </div>
       </section>

@@ -151,15 +151,15 @@ export default function CustomerMarketplace({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div>
-          <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-700">
+          <span className="inline-block rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
             {tm.eyebrow}
-          </p>
-          <h2 className="mt-1 text-lg font-black text-navy-900 sm:text-xl">
+          </span>
+          <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
             {tm.title}
           </h2>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
             {tm.subtitle}
           </p>
         </div>

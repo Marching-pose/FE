@@ -127,43 +127,43 @@ export default function OrderHistory({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-navy-700 border-b-4 border-b-[#996515] bg-navy-900 p-4 text-white shadow-md sm:p-5">
-        <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 xl:flex-row xl:items-center">
           <div>
-            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-300">
+            <span className="inline-block rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
               {th.eyebrow}
-            </p>
-            <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">
+            </span>
+            <h2 className="mt-1.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
               {th.title}
             </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
               {th.subtitle}
             </p>
           </div>
-          <label className="flex w-full items-center gap-2 rounded-xl border border-navy-700 bg-navy-800 px-3 py-2.5 xl:max-w-xs">
-            <Search className="h-4 w-4 text-gold-300" />
+          <label className="flex w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 transition focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/20 xl:max-w-xs">
+            <Search className="h-4 w-4 text-slate-400" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder={th.searchPlaceholder}
-              className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-400"
+              className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
             />
           </label>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {[
-            [th.stats.totalTx, th.stats.ordersUnit(orders.length), 'border-navy-700 bg-navy-800 text-white hover:border-amber-400/70 hover:bg-navy-700/90', 'text-slate-300'],
-            [th.stats.completed, th.stats.ordersUnit(completedCount), 'border-emerald-200 bg-emerald-50 text-emerald-950 hover:border-emerald-400', 'text-emerald-700'],
-            [th.stats.inProgress, th.stats.ordersUnit(inProgressCount), 'border-gold-200 bg-gold-50 text-navy-900 hover:border-amber-400', 'text-[#996515]'],
-            [th.stats.totalItems, th.stats.itemsUnit(totalUnitsCount), 'border-slate-200 bg-slate-100 text-navy-900 hover:border-amber-400', 'text-slate-600'],
+            [th.stats.totalTx, th.stats.ordersUnit(orders.length), 'border-slate-200 bg-slate-50/80 text-slate-900 hover:border-[#996515]/40 hover:bg-[#996515]/[0.06]', 'text-slate-500'],
+            [th.stats.completed, th.stats.ordersUnit(completedCount), 'border-emerald-200/80 bg-emerald-50/60 text-emerald-950 hover:border-emerald-400', 'text-emerald-700'],
+            [th.stats.inProgress, th.stats.ordersUnit(inProgressCount), 'border-amber-200/80 bg-amber-50/60 text-slate-900 hover:border-amber-400', 'text-[#996515]'],
+            [th.stats.totalItems, th.stats.itemsUnit(totalUnitsCount), 'border-blue-200/80 bg-blue-50/60 text-slate-900 hover:border-blue-400', 'text-blue-700'],
           ].map(([label, value, cardTone, labelTone]) => (
             <div
               key={label}
-              className={`group cursor-default rounded-xl border p-3 transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-lg hover:shadow-black/25 ${cardTone}`}
+              className={`group cursor-default rounded-2xl border p-3.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-md hover:shadow-slate-200/80 ${cardTone}`}
             >
-              <p className={`text-[9px] font-bold transition-colors ${labelTone}`}>{label}</p>
-              <p className="mt-1 text-sm font-extrabold transition-transform duration-300 group-hover:translate-x-0.5">
+              <p className={`text-[10px] font-bold transition-colors ${labelTone}`}>{label}</p>
+              <p className="mt-1 text-base font-black transition-transform duration-300 group-hover:translate-x-0.5">
                 {value}
               </p>
             </div>

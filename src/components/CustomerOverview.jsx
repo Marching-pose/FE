@@ -103,31 +103,31 @@ export default function CustomerOverview({
   return (
     <div className="flex flex-1 min-h-0 flex-col gap-4 lg:overflow-hidden">
       {/* Account Summary Banner */}
-      <section className="shrink-0 rounded-2xl border border-navy-700 border-b-4 border-b-[#996515] bg-navy-900 p-4 text-white shadow-md sm:p-5">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="space-y-2">
-            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-300">
+      <section className="shrink-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 lg:flex-row lg:items-center">
+          <div className="space-y-1.5">
+            <span className="inline-block rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
               {tov.eyebrow}
-            </p>
-            <h2 className="text-lg font-black tracking-tight text-white sm:text-2xl">
+            </span>
+            <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
               {tov.hello(profile?.name || tc.customerFallback)}
             </h2>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
               {profile?.institution_name && (
                 <span className="inline-flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5 text-amber-300" />
+                  <Building2 className="h-3.5 w-3.5 text-[#996515]" />
                   {profile.institution_name}
                 </span>
               )}
               {profile?.email && (
                 <span className="inline-flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5 text-amber-300" />
+                  <Mail className="h-3.5 w-3.5 text-[#996515]" />
                   {profile.email}
                 </span>
               )}
               {hasPhone && (
                 <span className="inline-flex items-center gap-1.5">
-                  <Phone className="h-3.5 w-3.5 text-amber-300" />
+                  <Phone className="h-3.5 w-3.5 text-[#996515]" />
                   {profile.phone_wa}
                 </span>
               )}
@@ -136,10 +136,10 @@ export default function CustomerOverview({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[10px] font-bold ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-bold ${
                 hasAddress && hasPhone
-                  ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
-                  : 'border-amber-400/30 bg-amber-500/15 text-amber-200'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-[#996515]'
               }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -148,7 +148,7 @@ export default function CustomerOverview({
             <button
               type="button"
               onClick={() => onNavigatePage('marketplace')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#996515] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#805310]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#996515] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#7c5010]"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               {tov.createOrderBtn}
@@ -159,14 +159,14 @@ export default function CustomerOverview({
         {/* 4 Metric Cards */}
         <div className="mt-4 grid grid-cols-2 gap-2.5 min-[900px]:grid-cols-4 sm:gap-3">
           {[
-            [tov.metrics.totalOrders, tov.ordersUnit(totalOrders), 'border-navy-700 bg-navy-800 text-white hover:border-amber-400/70 hover:bg-navy-700/90', 'text-slate-300'],
-            [tov.metrics.waitingDp, tov.ordersUnit(waitingDpCount), 'border-amber-200 bg-amber-50 text-navy-900 hover:border-amber-400', 'text-amber-800'],
-            [tov.metrics.inProgress, tov.ordersUnit(inProgressCount), 'border-blue-200 bg-blue-50 text-navy-900 hover:border-blue-400', 'text-blue-800'],
-            [tov.metrics.completed, tov.ordersUnit(completedCount), 'border-emerald-200 bg-emerald-50 text-emerald-950 hover:border-emerald-400', 'text-emerald-700'],
+            [tov.metrics.totalOrders, tov.ordersUnit(totalOrders), 'border-slate-200 bg-slate-50/80 text-slate-900 hover:border-[#996515]/40 hover:bg-[#996515]/[0.06]', 'text-slate-500'],
+            [tov.metrics.waitingDp, tov.ordersUnit(waitingDpCount), 'border-amber-200/80 bg-amber-50/60 text-slate-900 hover:border-amber-400', 'text-[#996515]'],
+            [tov.metrics.inProgress, tov.ordersUnit(inProgressCount), 'border-blue-200/80 bg-blue-50/60 text-slate-900 hover:border-blue-400', 'text-blue-700'],
+            [tov.metrics.completed, tov.ordersUnit(completedCount), 'border-emerald-200/80 bg-emerald-50/60 text-emerald-950 hover:border-emerald-400', 'text-emerald-700'],
           ].map(([label, val, cardClass, labelClass]) => (
             <div
               key={label}
-              className={`group cursor-default rounded-xl border p-3 transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-lg hover:shadow-black/25 ${cardClass}`}
+              className={`group cursor-default rounded-2xl border p-3.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-md hover:shadow-slate-200/80 ${cardClass}`}
             >
               <p className={`text-[10px] font-bold ${labelClass}`}>{label}</p>
               <p className="mt-1 text-base font-black transition-transform duration-300 group-hover:translate-x-0.5">
@@ -178,33 +178,33 @@ export default function CustomerOverview({
 
         {/* Ringkasan Finansial Akun dari GET /orders/summary */}
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div className="group cursor-default rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/10 hover:shadow-md hover:shadow-black/20">
-            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-300">
+          <div className="group cursor-default rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-2.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-[#996515]/35 hover:bg-[#996515]/[0.05] hover:shadow-sm">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
               {tov.financial.totalValue}
             </p>
-            <p className="mt-0.5 text-sm font-black text-white transition-transform duration-300 group-hover:translate-x-0.5">
+            <p className="mt-0.5 text-sm font-black text-slate-900 transition-transform duration-300 group-hover:translate-x-0.5">
               {formatRupiah(totalSpent)}
             </p>
           </div>
-          <div className="group cursor-default rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-emerald-400/40 hover:bg-white/10 hover:shadow-md hover:shadow-black/20">
-            <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+          <div className="group cursor-default rounded-2xl border border-emerald-200/70 bg-emerald-50/50 px-4 py-2.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-sm">
+            <p className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">
               {tov.financial.totalPaid}
             </p>
-            <p className="mt-0.5 text-sm font-black text-emerald-300 transition-transform duration-300 group-hover:translate-x-0.5">
+            <p className="mt-0.5 text-sm font-black text-emerald-800 transition-transform duration-300 group-hover:translate-x-0.5">
               {formatRupiah(totalPaid)}
             </p>
           </div>
-          <div className="group flex cursor-default items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-amber-400/40 hover:bg-white/10 hover:shadow-md hover:shadow-black/20">
+          <div className="group flex cursor-default items-center justify-between rounded-2xl border border-amber-200/70 bg-amber-50/50 px-4 py-2.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-sm">
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-wider text-amber-300">
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#996515]">
                 {tov.financial.remaining}
               </p>
-              <p className="mt-0.5 text-sm font-black text-amber-300 transition-transform duration-300 group-hover:translate-x-0.5">
+              <p className="mt-0.5 text-sm font-black text-amber-900 transition-transform duration-300 group-hover:translate-x-0.5">
                 {formatRupiah(unpaidBalance)}
               </p>
             </div>
             {cancelledCount > 0 && (
-              <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[9px] font-bold text-rose-200">
+              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[9px] font-bold text-rose-700">
                 {tov.financial.cancelledBadge(cancelledCount)}
               </span>
             )}
