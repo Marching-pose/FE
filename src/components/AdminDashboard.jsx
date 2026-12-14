@@ -2089,7 +2089,7 @@ export default function AdminDashboard({
 
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-mono text-[11px] font-bold text-navy-900 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/80">
+                                <span className="font-mono text-[11px] font-bold text-amber-300 bg-[#071527] px-2.5 py-0.5 rounded-md shadow-2xs">
                                   {ord.orderCode}
                                 </span>
                                 <h3 className="text-sm font-extrabold text-slate-900 truncate">
@@ -2103,7 +2103,13 @@ export default function AdminDashboard({
                                 <span className="text-[11px] text-slate-400">
                                   &bull; {ord.eventDate || '-'}
                                 </span>
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200/70 bg-slate-50 text-slate-600">
+                                <span
+                                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                    String(ord.paymentScheme || '').toLowerCase().includes('dp')
+                                      ? 'bg-amber-50 text-[#996515] border-amber-200/90'
+                                      : 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
+                                  }`}
+                                >
                                   {ord.paymentScheme}
                                 </span>
                               </div>
