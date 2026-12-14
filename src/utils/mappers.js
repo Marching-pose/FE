@@ -27,6 +27,17 @@ export function mapCategorySlugToTab(slug = '', name = '') {
 
 export function resolveProductFallbackImage(name = '', tabCategory = 'alat') {
   const q = String(name).toLowerCase();
+  if (q.includes('paket') && q.includes('seragam')) return '/products/paket-seragam-drumband.jpeg';
+  if (q.includes('paket')) return '/products/paket-alat-drumband.webp';
+  if (q.includes('maskot')) return '/products/maskot-drumband.png';
+  if (q.includes('stick') && q.includes('bell')) return '/products/stick-marching-bell.jpeg';
+  if (q.includes('stick') && q.includes('bass')) return '/products/stick bass drum.jpeg';
+  if (q.includes('stick') && q.includes('tenor')) return '/products/stick tenor.jpeg';
+  if (q.includes('stick') && q.includes('mayoret')) return '/products/stick mayoret.webp';
+  if (q.includes('bendera') || q.includes('guard')) return '/products/bendera colorguard.png';
+  if (q.includes('trumpet')) return '/products/Trumpet.png';
+  if (q.includes('baut')) return '/products/baut drum.jpeg';
+  if (q.includes('ring')) return '/products/ring drum.webp';
   if (q.includes('bass')) return '/products/bass drum.jpeg';
   if (q.includes('bell') || q.includes('lyra')) return '/products/marching bell.webp';
   if (q.includes('cymbal') || q.includes('simbal')) return '/products/Cymbals.png';
@@ -34,14 +45,14 @@ export function resolveProductFallbackImage(name = '', tabCategory = 'alat') {
   if (q.includes('head')) return '/products/drum head.jpeg';
   if (q.includes('mayoret')) return '/costumes/kostum-mayoret-merahputih.jpg';
   if (q.includes('melodika') || q.includes('pianika')) return '/products/pianika.jpeg';
-  if (q.includes('sepatu') || q.includes('boots')) return '/costumes/sepatu-boots-mayoret.jpg';
-  if (q.includes('seragam') || q.includes('kostum')) return '/costumes/seragam-pasukan-drumband.jpg';
+  if (q.includes('sepatu') || q.includes('boots')) return '/products/sepatu-drumband.jpeg';
+  if (q.includes('seragam') || q.includes('kostum')) return '/products/seragam-drumband.png';
   if (q.includes('snare')) return '/products/snappy snare.webp';
   if (q.includes('stik') || q.includes('stick')) return '/products/stick drumband.jpeg';
   if (q.includes('tenor')) return '/products/tenordrum.png';
-  if (q.includes('topi') || q.includes('shako')) return '/costumes/topi-shako-pasukan.jpg';
+  if (q.includes('topi') || q.includes('shako')) return '/products/topi-drumband.png';
 
-  if (tabCategory === 'kostum') return '/costumes/seragam-pasukan-drumband.jpg';
+  if (tabCategory === 'kostum') return '/products/seragam-drumband.png';
   if (tabCategory === 'aksesori') return '/products/harness.jpeg';
   return PRODUCTS.find((p) => p.category === 'alat')?.image || '/products/bass drum.jpeg';
 }
@@ -66,7 +77,7 @@ export function mapBackendProduct(p) {
     p.default_size_info ? `Ukuran: ${p.default_size_info}` : null,
     p.is_available === false
       ? 'Stok sedang tidak tersedia'
-      : 'Tersedia untuk pemesanan workshop',
+      : 'Tersedia untuk pemesanan toko',
     parsedPrice === null ? 'Harga ditentukan melalui diskusi bersama owner' : null,
   ].filter(Boolean);
 
@@ -80,10 +91,10 @@ export function mapBackendProduct(p) {
     categoryLabel: categoryName,
     price: Number.isFinite(parsedPrice) ? parsedPrice : null,
     priceUnit: tabCategory === 'kostum' ? 'set' : 'unit',
-    desc: p.description || 'Produk berkualitas workshop Marching Pose Yogyakarta.',
+    desc: p.description || 'Produk berkualitas toko Marching Pose Yogyakarta.',
     image: p.image_url || resolveProductFallbackImage(p.name, tabCategory),
     tagPrimary: categoryName,
-    tagSecondary: p.default_material || 'Standar Workshop',
+    tagSecondary: p.default_material || 'Standar Toko',
     specs,
     details: {
       specs,
@@ -102,9 +113,26 @@ function getInitials(name = 'MP') {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function resolveTestimonialAvatarImage(authorName = '', fallbackAvatar = '') {
+  const lower = String(authorName || '').toLowerCase();
+  if (lower.includes('sri wahyuni')) return '/testimonials/ibu-sri-wahyuni.jpg';
+  if (lower.includes('prasetyo')) return '/testimonials/drs-prasetyo-wibowo.jpg';
+  if (lower.includes('dian')) return '/testimonials/bunda-dian.jpg';
+  if (lower.includes('ratna sari')) return '/testimonials/ibu-ratna-sari.jpg';
+  if (lower.includes('ahmad fauzi')) return '/testimonials/bpk-ahmad-fauzi.jpg';
+  if (lower.includes('nurul hidayah')) return '/testimonials/ibu-nurul-hidayah.jpg';
+  return fallbackAvatar || '';
+}
+
 export function mapBackendTestimonial(t, idx = 0) {
-  const fallback = TESTIMONIALS[idx % TESTIMONIALS.length];
-  const authorName = t.author_name || fallback?.name || 'Pelanggan Marching Pose';
+  const authorNameRaw = t.author_name || '';
+  const matchedByName = TESTIMONIALS.find(
+    (item) =>
+      authorNameRaw &&
+      item.name.toLowerCase() === authorNameRaw.toLowerCase()
+  );
+  const fallback = matchedByName || TESTIMONIALS[idx % TESTIMONIALS.length];
+  const authorName = authorNameRaw || fallback?.name || 'Pelanggan Marching Pose';
   const institutionName = t.institution_name || fallback?.school || 'Sekolah / Instansi';
   return {
     id: t.id ?? `testi-${idx}`,
@@ -112,6 +140,7 @@ export function mapBackendTestimonial(t, idx = 0) {
     role: t.author_role || t.institution_name || fallback?.role || 'Instansi / Sekolah',
     school: institutionName,
     avatarText: getInitials(authorName),
+    avatarImage: t.avatar_url || resolveTestimonialAvatarImage(authorName, matchedByName?.avatarImage),
     avatarBg: fallback?.avatarBg || AVATAR_COLORS[idx % AVATAR_COLORS.length],
     quote: t.content || fallback?.quote || '',
     rating: Number(t.rating || 5),
@@ -136,16 +165,64 @@ function formatWaPhoneDisplay(wa = '') {
   return digits;
 }
 
+const LEGACY_WHATSAPP_NUMBER = '6285117120061';
+const LEGACY_STORE_EMAIL = 'info@marchingpose.com';
+
+function isLegacyWhatsappNumber(val) {
+  const digits = String(val || '').replace(/[^0-9]/g, '');
+  return digits === LEGACY_WHATSAPP_NUMBER;
+}
+
+function isLegacyStoreEmail(val) {
+  return String(val || '').trim().toLowerCase() === LEGACY_STORE_EMAIL;
+}
+
+export function normalizeStoreWaUrl(url, targetNumber = WORKSHOP_INFO.whatsappNumber) {
+  if (!url || typeof url !== 'string') return url || null;
+  let normalized = url.replace(
+    /(https?:\/\/wa\.me\/)\d+/i,
+    `$1${targetNumber}`
+  );
+  normalized = normalized.replace(
+    /([?&]phone=)\d+/i,
+    `$1${targetNumber}`
+  );
+  if (normalized.includes(LEGACY_WHATSAPP_NUMBER)) {
+    normalized = normalized.replaceAll(LEGACY_WHATSAPP_NUMBER, targetNumber);
+  }
+  return normalized;
+}
+
+function isLegacyStoreLocation(raw) {
+  const addr = String(raw?.address || '');
+  const maps = String(raw?.maps_url || '');
+  return (
+    /ringroad selatan/i.test(addr) ||
+    addr.includes('55188') ||
+    maps.includes('M7oR3MT5PMLJx563A')
+  );
+}
+
 export function mapBackendStoreInfo(raw) {
   if (!raw || typeof raw !== 'object') return WORKSHOP_INFO;
-  const whatsappNumber = raw.whatsapp_number || WORKSHOP_INFO.whatsappNumber;
-  const mapsUrl = isPlaceholderTodo(raw.maps_url) ? WORKSHOP_INFO.mapsEmbedUrl : raw.maps_url;
+  const whatsappNumber = WORKSHOP_INFO.whatsappNumber;
+  const useLocalLocation = isLegacyStoreLocation(raw);
+  const mapsUrl =
+    useLocalLocation || isPlaceholderTodo(raw.maps_url)
+      ? WORKSHOP_INFO.mapsEmbedUrl
+      : raw.maps_url;
   const latitude =
-    raw.latitude !== null && raw.latitude !== undefined && Number.isFinite(Number(raw.latitude))
+    !useLocalLocation &&
+    raw.latitude !== null &&
+    raw.latitude !== undefined &&
+    Number.isFinite(Number(raw.latitude))
       ? Number(raw.latitude)
       : WORKSHOP_INFO.lat;
   const longitude =
-    raw.longitude !== null && raw.longitude !== undefined && Number.isFinite(Number(raw.longitude))
+    !useLocalLocation &&
+    raw.longitude !== null &&
+    raw.longitude !== undefined &&
+    Number.isFinite(Number(raw.longitude))
       ? Number(raw.longitude)
       : WORKSHOP_INFO.lng;
 
@@ -154,9 +231,13 @@ export function mapBackendStoreInfo(raw) {
     name: isPlaceholderTodo(raw.name) ? WORKSHOP_INFO.name : raw.name,
     tagline: isPlaceholderTodo(raw.tagline) ? WORKSHOP_INFO.tagline : raw.tagline,
     description: isPlaceholderTodo(raw.description) ? WORKSHOP_INFO.description : raw.description,
-    address: isPlaceholderTodo(raw.address) ? WORKSHOP_INFO.address : raw.address,
+    address:
+      useLocalLocation || isPlaceholderTodo(raw.address) ? WORKSHOP_INFO.address : raw.address,
     hours: isPlaceholderTodo(raw.operating_hours) ? WORKSHOP_INFO.hours : raw.operating_hours,
-    email: isPlaceholderTodo(raw.email) ? WORKSHOP_INFO.email : raw.email,
+    email:
+      isPlaceholderTodo(raw.email) || isLegacyStoreEmail(raw.email)
+        ? WORKSHOP_INFO.email
+        : raw.email,
     mapsUrl,
     mapsEmbedUrl: mapsUrl,
     latitude,
@@ -254,7 +335,7 @@ export function mapBackendOrderToCustomerOrder(o) {
     recipientName: o.recipient_name || '',
     recipientPhone: o.recipient_phone || '',
     adminNotes: o.admin_notes || '',
-    waUrl: o.wa_url || null,
+    waUrl: normalizeStoreWaUrl(o.wa_url) || null,
     waMessage: o.wa_message || null,
     canRepeat: o.order_status !== 'dibatalkan',
     image: firstItem

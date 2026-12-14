@@ -19,17 +19,23 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Globe,
+  ShoppingBag,
 } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 import { authApi, setStoredUser, setToken } from '../services/api';
 import { INDONESIA_PROVINCES } from '../utils/upload';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function LoginPage({
   onNavigate,
   onLoginSuccess,
   initialTab = 'masuk',
+  initialNotice = '',
   storeInfo = WORKSHOP_INFO,
 }) {
+  const { lang, setLang, t } = useLanguage();
+  const a = t.auth;
   const [activeTab, setActiveTab] = useState(initialTab); // 'masuk' | 'daftar'
 
   useEffect(() => {
@@ -57,7 +63,15 @@ export default function LoginPage({
   const [regAgreeTerms, setRegAgreeTerms] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [feedback, setFeedback] = useState(null); // { type: 'error' | 'info', message: string }
+  const [feedback, setFeedback] = useState(() =>
+    initialNotice ? { type: 'info', message: initialNotice } : null
+  ); // { type: 'error' | 'info', message: string }
+
+  useEffect(() => {
+    if (initialNotice) {
+      setFeedback({ type: 'info', message: initialNotice });
+    }
+  }, [initialNotice]);
   const [spotlight, setSpotlight] = useState({ x: 50, y: 35, active: false });
 
   const handleShowcaseMouseMove = (e) => {
@@ -89,7 +103,7 @@ export default function LoginPage({
       if (onLoginSuccess) onLoginSuccess(user);
       else onNavigate(user?.role === 'admin' ? 'admin-login' : 'customer');
     } catch (err) {
-      const detail = err.errors?.[0]?.message || err.message || 'Gagal masuk. Periksa email dan kata sandi.';
+      const detail = err.errors?.[0]?.message || err.message || a.errLoginFailed;
       setFeedback({ type: 'error', message: detail });
     } finally {
       setIsLoading(false);
@@ -101,24 +115,24 @@ export default function LoginPage({
     setFeedback(null);
 
     if (!regPhoneWa.trim()) {
-      setFeedback({ type: 'error', message: 'Nomor WhatsApp aktif wajib diisi.' });
+      setFeedback({ type: 'error', message: a.errWaRequired });
       return;
     }
     if (regPassword.length < 8 || !/[a-zA-Z]/.test(regPassword) || !/[0-9]/.test(regPassword)) {
       setFeedback({
         type: 'error',
-        message: 'Kata sandi minimal 8 karakter dan harus mengandung huruf serta angka.',
+        message: a.errPasswordRules,
       });
       return;
     }
     if (regPassword !== regConfirmPassword) {
-      setFeedback({ type: 'error', message: 'Kata sandi dan konfirmasi kata sandi tidak cocok.' });
+      setFeedback({ type: 'error', message: a.errPasswordMismatch });
       return;
     }
     if (!regAgreeTerms) {
       setFeedback({
         type: 'error',
-        message: 'Silakan setujui Syarat & Ketentuan serta Kebijakan Privasi terlebih dahulu.',
+        message: a.errTermsRequired,
       });
       return;
     }
@@ -150,7 +164,7 @@ export default function LoginPage({
       if (onLoginSuccess) onLoginSuccess(user);
       else onNavigate('customer');
     } catch (err) {
-      const detail = err.errors?.[0]?.message || err.message || 'Pendaftaran gagal. Periksa kembali data Anda.';
+      const detail = err.errors?.[0]?.message || err.message || a.errRegisterFailed;
       setFeedback({ type: 'error', message: detail });
     } finally {
       setIsLoading(false);
@@ -166,136 +180,148 @@ export default function LoginPage({
   const waDisplay = storeInfo?.phone || WORKSHOP_INFO.phone;
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full grid grid-cols-1 lg:grid-cols-2 font-sans text-slate-800 bg-white selection:bg-amber-200 selection:text-amber-900">
-      <aside
-        onMouseMove={handleShowcaseMouseMove}
-        onMouseLeave={() => setSpotlight((prev) => ({ ...prev, active: false }))}
-        className="relative hidden lg:flex flex-col justify-between lg:h-screen lg:overflow-hidden bg-[#040d1a] text-white p-8 xl:p-12 overflow-hidden select-none"
-      >
-        <img
-          src="/marching-hero-bg.jpg"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover opacity-35 scale-105 pointer-events-none"
-        />
+    <div className="min-h-screen md:h-screen md:overflow-hidden w-full grid grid-cols-1 md:grid-cols-12 font-sans text-slate-800 bg-white selection:bg-amber-200 selection:text-amber-900">
+      {/* Left Inset Rounded Gradient Card (visible from split-screen/tablet md+ upward) */}
+      <div className="hidden md:flex md:col-span-5 lg:col-span-6 md:h-screen p-2.5 lg:p-3.5 xl:p-5 bg-white min-w-0">
+        <aside
+          onMouseMove={handleShowcaseMouseMove}
+          onMouseLeave={() => setSpotlight((prev) => ({ ...prev, active: false }))}
+          className="relative flex flex-col justify-between w-full h-full rounded-[24px] lg:rounded-[28px] bg-[#061326] text-white p-5 lg:p-8 xl:p-11 overflow-hidden select-none shadow-[0_24px_60px_rgba(7,21,39,0.18)]"
+        >
+          <img
+            src="/marching-hero-bg.jpg"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-50 scale-105 brightness-[0.9] contrast-[1.1] pointer-events-none"
+          />
 
-        <div className="absolute inset-0 bg-gradient-to-br from-[#040d1a]/95 via-[#071527]/80 to-[#0f2744]/85 pointer-events-none" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#040d1a] via-transparent to-[#040d1a]/70 pointer-events-none" />
-
-        <div
-          className="absolute inset-0 pointer-events-none transition-opacity duration-500"
-          style={{
-            opacity: spotlight.active ? 1 : 0,
-            background: `radial-gradient(460px circle at ${spotlight.x}% ${spotlight.y}%, rgba(251, 191, 36, 0.17), transparent 65%)`,
-          }}
-        />
-
-        <div className="animate-aurora-slow absolute -top-24 -left-20 w-[420px] h-[420px] rounded-full bg-amber-400/20 blur-3xl pointer-events-none" />
-        <div className="animate-aurora-reverse absolute bottom-10 -right-24 w-[380px] h-[380px] rounded-full bg-sky-400/15 blur-3xl pointer-events-none" />
-        <div className="absolute top-0 right-0 bottom-0 w-px bg-gradient-to-b from-transparent via-amber-400/35 to-transparent pointer-events-none" />
-
-        <div className="relative z-10 flex items-center justify-between">
+          {/* Rich layered mesh gradient while keeping the marching band photo clearly visible */}
           <div
-            onClick={() => onNavigate('landing')}
-            className="flex items-center gap-3.5 cursor-pointer group"
-          >
-            <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md border border-amber-400/40 overflow-hidden shadow-lg group-hover:scale-105 transition-transform p-0.5 flex-shrink-0">
-              <img
-                src="/logo.jpg"
-                alt="Marching Pose Logo"
-                className="w-full h-full object-cover rounded-[13px]"
-              />
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle at 16% 18%, rgba(245, 158, 11, 0.28) 0%, transparent 48%), radial-gradient(circle at 82% 28%, rgba(37, 99, 235, 0.28) 0%, transparent 50%), linear-gradient(150deg, rgba(6, 19, 38, 0.82) 0%, rgba(13, 38, 74, 0.58) 50%, rgba(4, 13, 26, 0.86) 100%)',
+            }}
+          />
+
+          <div
+            className="absolute inset-0 pointer-events-none transition-opacity duration-500"
+            style={{
+              opacity: spotlight.active ? 1 : 0,
+              background: `radial-gradient(460px circle at ${spotlight.x}% ${spotlight.y}%, rgba(251, 191, 36, 0.18), transparent 65%)`,
+            }}
+          />
+
+          <div className="animate-aurora-slow absolute -top-24 -left-20 w-[380px] h-[380px] rounded-full bg-amber-400/20 blur-3xl pointer-events-none" />
+          <div className="animate-aurora-reverse absolute bottom-10 -right-24 w-[360px] h-[360px] rounded-full bg-sky-400/20 blur-3xl pointer-events-none" />
+
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <div
+              onClick={() => onNavigate('landing')}
+              className="flex items-center gap-2.5 lg:gap-3 cursor-pointer group min-w-0"
+            >
+              <div className="w-9 h-9 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-white/10 backdrop-blur-md border border-amber-400/40 overflow-hidden shadow-lg group-hover:scale-105 transition-transform p-0.5 flex-shrink-0">
+                <img
+                  src="/logo.jpg"
+                  alt="Marching Pose Logo"
+                  className="w-full h-full object-cover rounded-[10px] lg:rounded-[13px]"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-sm lg:text-lg font-extrabold text-white tracking-tight leading-tight truncate">
+                  Marching Pose
+                </span>
+                <span className="block text-[8px] lg:text-[10px] font-bold text-amber-300/90 uppercase tracking-[0.16em] lg:tracking-[0.2em] truncate">
+                  ALL ABOUT MARCHING
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="block text-lg font-extrabold text-white tracking-tight leading-tight">
-                Marching Pose
-              </span>
-              <span className="block text-[10px] font-bold text-amber-300/90 uppercase tracking-[0.2em]">
-                Drumband &amp; Kostum Yogyakarta
-              </span>
-            </div>
-          </div>
 
-          <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-white/10 text-amber-200 border border-white/15 backdrop-blur-md">
-            Yogyakarta &bull; Sejak 2005
-          </span>
-        </div>
-
-        <div className="relative z-10 max-w-lg my-auto py-4 space-y-5 animate-auth-enter">
-          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-[11px] font-bold bg-white/10 text-amber-300 border border-amber-400/30 backdrop-blur-md w-fit">
-            <span className="flex items-end gap-[2.5px] h-3" aria-hidden="true">
-              <span className="w-[2.5px] h-2 bg-amber-400 rounded-full animate-rhythm-bar" style={{ animationDelay: '0ms' }} />
-              <span className="w-[2.5px] h-3 bg-amber-300 rounded-full animate-rhythm-bar" style={{ animationDelay: '180ms' }} />
-              <span className="w-[2.5px] h-2.5 bg-amber-400 rounded-full animate-rhythm-bar" style={{ animationDelay: '360ms' }} />
-              <span className="w-[2.5px] h-3 bg-amber-200 rounded-full animate-rhythm-bar" style={{ animationDelay: '120ms' }} />
-            </span>
-            <span>Portal Pelanggan Marching Pose</span>
-          </div>
-
-          <h1 className="text-4xl xl:text-[46px] font-extrabold leading-[1.15] tracking-tight text-white">
-            Pesan &amp; Pantau{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400">
-              Alat &amp; Seragam
-            </span>{' '}
-            Lebih Mudah.
-          </h1>
-
-          <p className="text-sm xl:text-[15px] text-slate-300 leading-relaxed max-w-md">
-            Satu portal pelanggan untuk memilih katalog drumband dan seragam, mengirim rincian pesanan otomatis ke WhatsApp owner, memantau progres produksi, dan melakukan repeat order 1-klik.
-          </p>
-
-          <div className="flex items-center gap-3 pt-1">
-            <div className="h-[2px] w-12 bg-gradient-to-r from-amber-400 to-transparent rounded-full" />
-            <span className="text-xs font-medium text-slate-300/90">
-              Pendampingan langsung Workshop Ibu Nur Herwiyanti
+            <span className="hidden lg:inline-block shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white/10 text-amber-200 border border-white/15 backdrop-blur-md">
+              {a.originBadge}
             </span>
           </div>
-        </div>
 
-        <div className="relative z-10 space-y-5">
-          <div className="grid grid-cols-3 gap-3">
-            <div className="bg-white/[0.07] hover:bg-white/[0.12] backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:border-amber-300/35 transition-all duration-300 hover:-translate-y-0.5">
-              <div className="flex items-center gap-2 text-amber-300 mb-1.5">
-                <Users className="w-4 h-4" />
-                <span className="text-lg font-extrabold text-white">500+</span>
-              </div>
-              <p className="text-[11px] font-medium text-slate-300 leading-snug">
-                Sekolah &amp; Kontingen Aktif
-              </p>
+          <div className="relative z-10 max-w-lg my-auto py-3 lg:py-4 space-y-3 lg:space-y-4 animate-auth-enter">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.14em] bg-white/12 text-amber-200 border border-white/20 backdrop-blur-md w-fit">
+              <span className="flex items-end gap-[2.5px] h-3" aria-hidden="true">
+                <span className="w-[2.5px] h-2 bg-amber-400 rounded-full animate-rhythm-bar" style={{ animationDelay: '0ms' }} />
+                <span className="w-[2.5px] h-3 bg-amber-300 rounded-full animate-rhythm-bar" style={{ animationDelay: '180ms' }} />
+                <span className="w-[2.5px] h-2.5 bg-amber-400 rounded-full animate-rhythm-bar" style={{ animationDelay: '360ms' }} />
+                <span className="w-[2.5px] h-3 bg-amber-200 rounded-full animate-rhythm-bar" style={{ animationDelay: '120ms' }} />
+              </span>
+              <span>{a.portalBadge}</span>
             </div>
 
-            <div className="bg-white/[0.07] hover:bg-white/[0.12] backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:border-amber-300/35 transition-all duration-300 hover:-translate-y-0.5">
-              <div className="flex items-center gap-2 text-amber-300 mb-1.5">
-                <Star className="w-4 h-4 fill-amber-300" />
-                <span className="text-lg font-extrabold text-white">4.9/5</span>
-              </div>
-              <p className="text-[11px] font-medium text-slate-300 leading-snug">
-                Rating Kepuasan Pelanggan
-              </p>
-            </div>
+            <h1 className="text-2xl lg:text-3xl xl:text-[42px] font-extrabold leading-[1.15] tracking-tight text-white">
+              {a.heroPart1}{' '}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-200 to-amber-400">
+                {a.heroHighlight}
+              </span>
+              {a.heroPart2 ? ` ${a.heroPart2}` : ''}
+            </h1>
 
-            <div className="bg-white/[0.07] hover:bg-white/[0.12] backdrop-blur-md rounded-2xl p-4 border border-white/10 hover:border-emerald-300/35 transition-all duration-300 hover:-translate-y-0.5">
-              <div className="flex items-center gap-2 text-emerald-300 mb-1.5">
-                <ShieldCheck className="w-4 h-4" />
-                <span className="text-lg font-extrabold text-white">Real-Time</span>
-              </div>
-              <p className="text-[11px] font-medium text-slate-300 leading-snug">
-                Pelacakan Status Produksi
+            {a.heroSubheadline && (
+              <p className="text-xs lg:text-sm xl:text-base font-bold text-white/95 leading-snug">
+                {a.heroSubheadline}
               </p>
+            )}
+
+            <p className="text-[11px] lg:text-sm xl:text-[15px] text-slate-200/85 leading-relaxed max-w-md">
+              {a.heroDesc}
+            </p>
+
+            <div className="flex items-center gap-2.5 pt-0.5">
+              <div className="h-[2px] w-10 bg-gradient-to-r from-amber-400 to-transparent rounded-full" />
+              <span className="text-[11px] lg:text-xs font-medium text-slate-200/85">
+                {a.ownerNote}
+              </span>
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-400/90">
-            &copy; 2026 Marching Pose Yogyakarta. Sistem Manajemen Pesanan Pelanggan.
-          </p>
-        </div>
-      </aside>
+          <div className="relative z-10 space-y-3 lg:space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 lg:gap-3">
+              {[
+                { num: 1, title: a.stat1Title, label: a.stat1Label, Icon: ShoppingBag },
+                { num: 2, title: a.stat2Title, label: a.stat2Label, Icon: ShieldCheck },
+                { num: 3, title: a.stat3Title, label: a.stat3Label, Icon: MessageCircle },
+              ].map((card) => {
+                const CardIcon = card.Icon;
+                return (
+                  <div
+                    key={card.num}
+                    className="group cursor-default text-left rounded-2xl p-3 lg:p-4 lg:min-h-[112px] flex lg:flex-col items-center lg:items-start gap-3 lg:gap-0 justify-start lg:justify-between border border-white/15 bg-white/[0.11] backdrop-blur-md text-white transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-[1.03] hover:bg-white/[0.19] hover:border-amber-300/60 hover:shadow-[0_18px_36px_rgba(4,13,26,0.42)]"
+                  >
+                    <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-white/15 text-amber-300 transition-all duration-300 group-hover:scale-110 group-hover:bg-amber-400/20 group-hover:text-amber-200">
+                      <CardIcon className="w-4 h-4" />
+                    </div>
 
-      <section className="relative flex flex-col justify-between min-h-screen lg:h-screen lg:overflow-y-auto bg-white px-5 sm:px-10 md:px-14 py-6 sm:py-8">
-        <header className="w-full max-w-[500px] lg:max-w-none mx-auto flex items-center justify-between gap-3">
+                    <div className="lg:mt-3 min-w-0">
+                      <span className="block text-xs xl:text-[13px] font-extrabold leading-tight text-white">
+                        {card.title}
+                      </span>
+                      <p className="text-[10px] lg:text-[11px] font-medium leading-snug mt-0.5 lg:mt-1 text-slate-200/80 group-hover:text-slate-100 transition-colors">
+                        {card.label}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className="text-[10px] lg:text-[11px] text-slate-300/75">
+              {a.asideCopyright}
+            </p>
+          </div>
+        </aside>
+      </div>
+
+      <section className="relative md:col-span-7 lg:col-span-6 flex flex-col justify-between min-h-screen md:min-h-0 md:h-screen md:overflow-hidden bg-white px-4 sm:px-8 lg:px-10 xl:px-14 py-3.5 sm:py-5 min-w-0">
+        <header className="w-full max-w-[520px] md:max-w-none mx-auto flex flex-wrap items-center justify-between gap-2.5">
           <div
             onClick={() => onNavigate('landing')}
-            className="flex lg:hidden items-center gap-2.5 cursor-pointer"
+            className="flex md:hidden items-center gap-2.5 cursor-pointer"
           >
             <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 overflow-hidden shadow-xs p-0.5 ring-2 ring-amber-400/50">
               <img
@@ -309,7 +335,7 @@ export default function LoginPage({
                 Marching Pose
               </span>
               <span className="block text-[9px] font-bold text-amber-700 uppercase tracking-widest">
-                Drumband &amp; Kostum Yogyakarta
+                ALL ABOUT MARCHING
               </span>
             </div>
           </div>
@@ -317,34 +343,80 @@ export default function LoginPage({
           <button
             type="button"
             onClick={() => onNavigate('landing')}
-            className="hidden lg:inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors py-2 px-3 -ml-3 rounded-xl hover:bg-slate-100/80"
+            className="hidden md:inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors py-1.5 px-2.5 -ml-2.5 rounded-xl hover:bg-slate-100/80"
           >
             <ChevronLeft className="w-4 h-4 text-slate-400" />
-            <span>Kembali ke Beranda</span>
+            <span>{a.backHome}</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div
+              role="group"
+              aria-label="Language switcher"
+              className="inline-flex items-center rounded-xl p-0.5 border border-slate-200 bg-slate-100/90 text-[11px] font-extrabold text-slate-600"
+            >
+              <Globe className="w-3.5 h-3.5 ml-1.5 sm:ml-2 mr-1 text-amber-600" />
+              <button
+                type="button"
+                onClick={() => setLang('id')}
+                className={`px-2 py-1 rounded-lg transition-all ${
+                  lang === 'id' ? 'bg-[#0f2744] text-white shadow-2xs' : 'hover:text-slate-900'
+                }`}
+              >
+                ID
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2 py-1 rounded-lg transition-all ${
+                  lang === 'en' ? 'bg-[#0f2744] text-white shadow-2xs' : 'hover:text-slate-900'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => onNavigate('landing')}
-              className="lg:hidden inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 py-2 px-2.5 rounded-xl hover:bg-slate-100"
+              className="md:hidden inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 py-1.5 px-2 rounded-xl hover:bg-slate-100"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Beranda</span>
+              <span>{a.homeShort}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('admin-login')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-[#0f2744] text-white text-xs font-semibold transition-all shadow-xs hover:shadow-md"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-slate-900 hover:bg-[#0f2744] text-white text-xs font-semibold transition-all shadow-xs hover:shadow-md"
             >
               <Lock className="w-3.5 h-3.5 text-amber-400" />
-              <span>Portal Admin</span>
+              <span>{a.adminPortal}</span>
             </button>
           </div>
         </header>
 
-        <main className="w-full max-w-[440px] mx-auto my-auto py-6 sm:py-8 animate-auth-enter">
+        {/* Compact Mobile Navy Hero Banner (< 768px only) */}
+        <div className="md:hidden w-full max-w-[520px] mx-auto mt-4 rounded-2xl bg-gradient-to-br from-[#061326] via-[#0d264a] to-[#071527] text-white p-4 relative overflow-hidden shadow-md">
+          <img
+            src="/marching-hero-bg.jpg"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+          />
+          <div className="relative z-10 space-y-1.5">
+            <span className="inline-block text-[9px] font-bold uppercase tracking-[0.14em] text-amber-300">
+              {a.portalBadge} · {a.originBadge}
+            </span>
+            <h1 className="text-lg font-extrabold leading-snug">
+              {a.heroPart1}{' '}
+              <span className="text-amber-300">{a.heroHighlight}</span>
+            </h1>
+            <p className="text-[11px] text-slate-200/90 leading-relaxed">{a.heroSubheadline}</p>
+          </div>
+        </div>
+
+        <main className={`w-full mx-auto my-auto py-3 sm:py-4 animate-auth-enter ${activeTab === 'daftar' ? 'max-w-[560px]' : 'max-w-[520px] md:max-w-[460px]'}`}>
           <div className="relative bg-slate-100 p-1.5 rounded-2xl grid grid-cols-2 mb-6 border border-slate-200/70">
             <div
               aria-hidden="true"
@@ -359,19 +431,16 @@ export default function LoginPage({
                 activeTab === 'masuk' ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              Masuk
+              {a.tabLogin}
             </button>
             <button
               type="button"
               onClick={() => switchTab('daftar')}
-              className={`relative z-10 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-colors duration-200 flex items-center justify-center gap-1.5 ${
+              className={`relative z-10 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-colors duration-200 flex items-center justify-center ${
                 activeTab === 'daftar' ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <span>Daftar Akun</span>
-              <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 tracking-wider">
-                GRATIS
-              </span>
+              <span>{a.tabRegister}</span>
             </button>
           </div>
 
@@ -392,24 +461,24 @@ export default function LoginPage({
             <div key="tab-masuk" className="animate-auth-tab">
               <div className="mb-6">
                 <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
-                  Masuk ke Akun Anda
+                  {a.loginTitle}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
-                  Pantau status pesanan, lakukan repeat order, dan kelola pengiriman pesanan Anda.
+                  {a.loginSubtitle}
                 </p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Alamat Email
+                    {a.emailLabel}
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="email"
                       required
-                      placeholder="nama@sekolah.sch.id"
+                      placeholder={a.emailPlaceholder}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className={inputBaseClass}
@@ -419,18 +488,18 @@ export default function LoginPage({
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-slate-700">Kata Sandi</label>
+                    <label className="text-xs font-bold text-slate-700">{a.passwordLabel}</label>
                     <button
                       type="button"
                       onClick={() =>
                         setFeedback({
                           type: 'info',
-                          message: `Hubungi WhatsApp resmi kami di ${waDisplay} untuk bantuan reset kata sandi.`,
+                          message: a.forgotPasswordInfo(waDisplay),
                         })
                       }
                       className="text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline transition-colors"
                     >
-                      Lupa Kata Sandi?
+                      {a.forgotPassword}
                     </button>
                   </div>
                   <div className="relative">
@@ -438,7 +507,7 @@ export default function LoginPage({
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
-                      placeholder="Masukkan kata sandi Anda"
+                      placeholder={a.passwordPlaceholder}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className={`${inputBaseClass} pr-10`}
@@ -461,24 +530,24 @@ export default function LoginPage({
                   {isLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Memvalidasi...</span>
+                      <span>{a.loginLoading}</span>
                     </>
                   ) : (
                     <>
-                      <span>Masuk Sekarang</span>
+                      <span>{a.loginBtn}</span>
                       <ArrowRight className="w-4 h-4 text-amber-300 transition-transform group-hover:translate-x-0.5" />
                     </>
                   )}
                 </button>
 
                 <p className="text-center pt-2 text-xs text-slate-500">
-                  Belum memiliki akun Marching Pose?{' '}
+                  {a.noAccount}{' '}
                   <button
                     type="button"
                     onClick={() => switchTab('daftar')}
                     className="font-bold text-amber-700 hover:text-amber-800 hover:underline transition-colors"
                   >
-                    Daftar Gratis
+                    {a.registerFreeLink}
                   </button>
                 </p>
               </form>
@@ -487,27 +556,27 @@ export default function LoginPage({
 
           {activeTab === 'daftar' && (
             <div key="tab-daftar" className="animate-auth-tab">
-              <div className="mb-4">
+              <div className="mb-5">
                 <h2 className="text-2xl sm:text-[26px] font-extrabold text-slate-900 tracking-tight">
-                  Buat Akun Pelanggan
+                  {a.registerTitle}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
-                  Lengkapi data Anda untuk memesan alat drumband &amp; seragam serta memantau progres pesanan.
+                  {a.registerSubtitle}
                 </p>
               </div>
 
-              <form onSubmit={handleRegisterSubmit} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <form onSubmit={handleRegisterSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nama Lengkap <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {a.fullNameLabel} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         required
-                        placeholder="Budi Santoso"
+                        placeholder={a.fullNamePlaceholder}
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         className={inputBaseClass}
@@ -516,8 +585,8 @@ export default function LoginPage({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      No. WhatsApp Aktif <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {a.waLabel} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -533,99 +602,103 @@ export default function LoginPage({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Alamat Email <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      placeholder="nama@sekolah.sch.id"
-                      value={regEmail}
-                      onChange={(e) => setRegEmail(e.target.value)}
-                      className={inputBaseClass}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nama Sekolah / Instansi / Komunitas{' '}
-                    <span className="font-normal text-slate-400">(Opsional)</span>
-                  </label>
-                  <div className="relative">
-                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Contoh: SMAN 1 Sleman"
-                      value={regInstitutionName}
-                      onChange={(e) => setRegInstitutionName(e.target.value)}
-                      className={inputBaseClass}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Provinsi{' '}
-                    <span className="font-normal text-slate-400">(Opsional)</span>
-                  </label>
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      list="reg-province-options"
-                      placeholder="Contoh: D.I. Yogyakarta / Jawa Tengah"
-                      value={regProvince}
-                      onChange={(e) => setRegProvince(e.target.value)}
-                      className={inputBaseClass}
-                    />
-                    <datalist id="reg-province-options">
-                      {INDONESIA_PROVINCES.map((prov) => (
-                        <option key={prov} value={prov} />
-                      ))}
-                    </datalist>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Alamat Pengiriman{' '}
-                    <span className="font-normal text-slate-400">(Opsional)</span>
-                  </label>
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                    <textarea
-                      rows={2}
-                      placeholder="Jl. Pandanaran No. 1, Semarang"
-                      value={regAddress}
-                      onChange={(e) => setRegAddress(e.target.value)}
-                      className={`${inputBaseClass} resize-none`}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Kata Sandi <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {a.emailLabel} <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required
+                        placeholder={a.emailPlaceholder}
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 truncate">
+                      {a.institutionLabel}{' '}
+                      <span className="font-normal text-slate-400">{a.optional}</span>
+                    </label>
+                    <div className="relative">
+                      <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        placeholder={a.institutionPlaceholder}
+                        value={regInstitutionName}
+                        onChange={(e) => setRegInstitutionName(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {a.provinceLabel}{' '}
+                      <span className="font-normal text-slate-400">{a.optional}</span>
+                    </label>
+                    <div className="relative">
+                      <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        list="reg-province-options"
+                        placeholder={a.provincePlaceholder}
+                        value={regProvince}
+                        onChange={(e) => setRegProvince(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                      <datalist id="reg-province-options">
+                        {INDONESIA_PROVINCES.map((prov) => (
+                          <option key={prov} value={prov} />
+                        ))}
+                      </datalist>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {a.addressLabel}{' '}
+                      <span className="font-normal text-slate-400">{a.optional}</span>
+                    </label>
+                    <div className="relative">
+                      <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        placeholder={a.addressPlaceholder}
+                        value={regAddress}
+                        onChange={(e) => setRegAddress(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {a.passwordLabel} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type={showRegPassword ? 'text' : 'password'}
                         required
-                        placeholder="Min. 8 karakter"
+                        placeholder={a.minPasswordPlaceholder}
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
-                        className={`${inputBaseClass} pr-9`}
+                        className={`${inputBaseClass} pr-10`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowRegPassword(!showRegPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
                       >
                         {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -633,23 +706,23 @@ export default function LoginPage({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Konfirmasi Sandi <span className="text-red-500">*</span>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {a.confirmPasswordLabel} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type={showRegConfirmPassword ? 'text' : 'password'}
                         required
-                        placeholder="Ulangi sandi"
+                        placeholder={a.confirmPasswordPlaceholder}
                         value={regConfirmPassword}
                         onChange={(e) => setRegConfirmPassword(e.target.value)}
-                        className={`${inputBaseClass} pr-9`}
+                        className={`${inputBaseClass} pr-10`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowRegConfirmPassword(!showRegConfirmPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
                       >
                         {showRegConfirmPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -670,22 +743,22 @@ export default function LoginPage({
                     {passwordMatch ? (
                       <>
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Kata sandi cocok &amp; memenuhi syarat minimal.</span>
+                        <span>{a.passwordOk}</span>
                       </>
                     ) : (
                       <>
                         <AlertCircle className="w-3.5 h-3.5" />
                         <span>
                           {regPassword.length < 8
-                            ? 'Minimal 8 karakter diperlukan.'
-                            : 'Konfirmasi kata sandi belum cocok.'}
+                            ? a.passwordTooShort
+                            : a.passwordMismatchInline}
                         </span>
                       </>
                     )}
                   </div>
                 )}
 
-                <label className="flex items-start gap-2.5 pt-0.5 cursor-pointer select-none">
+                <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={regAgreeTerms}
@@ -693,9 +766,9 @@ export default function LoginPage({
                     className="w-4 h-4 rounded text-[#0f2744] focus:ring-[#0f2744] border-slate-300 mt-0.5 flex-shrink-0"
                   />
                   <span className="text-xs text-slate-600 leading-relaxed">
-                    Saya menyetujui{' '}
-                    <span className="font-bold text-slate-800">Syarat &amp; Ketentuan</span> serta{' '}
-                    <span className="font-bold text-slate-800">Kebijakan Privasi</span> Marching Pose.
+                    {a.agreeBefore}{' '}
+                    <span className="font-bold text-slate-800">{a.terms}</span> {a.agreeMid}{' '}
+                    <span className="font-bold text-slate-800">{a.privacy}</span> Marching Pose.
                   </span>
                 </label>
 
@@ -707,24 +780,24 @@ export default function LoginPage({
                   {isLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Mendaftarkan...</span>
+                      <span>{a.registerLoading}</span>
                     </>
                   ) : (
                     <>
-                      <span>Daftar Akun Gratis</span>
+                      <span>{a.registerBtn}</span>
                       <ArrowRight className="w-4 h-4 text-amber-300 transition-transform group-hover:translate-x-0.5" />
                     </>
                   )}
                 </button>
 
                 <p className="text-center pt-1 text-xs text-slate-500">
-                  Sudah memiliki akun Marching Pose?{' '}
+                  {a.hasAccount}{' '}
                   <button
                     type="button"
                     onClick={() => switchTab('masuk')}
                     className="font-bold text-amber-700 hover:text-amber-800 hover:underline transition-colors"
                   >
-                    Masuk di sini
+                    {a.loginHereLink}
                   </button>
                 </p>
               </form>
@@ -732,18 +805,18 @@ export default function LoginPage({
           )}
         </main>
 
-        <footer className="w-full max-w-[500px] lg:max-w-none mx-auto pt-4 border-t border-slate-100 flex flex-wrap items-center justify-center lg:justify-between gap-3 text-[11px] text-slate-400 font-medium">
+        <footer className="w-full max-w-[540px] lg:max-w-none mx-auto pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center lg:justify-between gap-2.5 text-[11px] text-slate-400 font-medium">
           <span className="flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 text-amber-600/80" />
-            Email Permanen &amp; Akun Aman
+            {a.footer1}
           </span>
           <span className="flex items-center gap-1.5">
             <MessageCircle className="w-3.5 h-3.5 text-amber-600/80" />
-            Integrasi Pesan WhatsApp Otomatis
+            {a.footer2}
           </span>
           <span className="flex items-center gap-1.5">
             <Award className="w-3.5 h-3.5 text-amber-600/80" />
-            Kualitas Workshop Terjamin
+            {a.footer3}
           </span>
         </footer>
       </section>

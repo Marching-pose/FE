@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { TESTIMONIALS, WORKSHOP_INFO } from '../data/mockData';
 import { storeApi } from '../services/api';
 import { mapBackendTestimonial } from '../utils/mappers';
+import { useLanguage } from '../context/LanguageContext';
+import ScrollReveal from './ScrollReveal';
 import {
   Star,
   Quote,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 
 export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
+  const { t } = useLanguage();
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [testimonials, setTestimonials] = useState(TESTIMONIALS);
 
@@ -31,35 +34,37 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
   }, []);
 
   return (
-    <section id="testimoni" className="py-20 bg-slate-50/90 border-t border-slate-200/70 relative">
-      <div className="w-full px-6 sm:px-10 md:px-14 lg:px-18 xl:px-24 2xl:px-28">
+    <div className="w-full bg-white px-2 sm:px-4">
+    <section id="testimoni" className="py-16 sm:py-20 rounded-[32px] sm:rounded-[44px] bg-gradient-to-b from-[#f6f8fb] via-[#f8fafc] to-[#f6f8fb] border border-slate-200/45 relative scroll-mt-24 overflow-hidden">
+      <div className="site-container">
         
         {/* Section Header */}
-        <div className="text-center max-w-5xl mx-auto mb-14 space-y-3">
+        <ScrollReveal variant="up" className="text-center max-w-3xl mx-auto mb-12 sm:mb-14 space-y-3">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-3.5 py-1.5 rounded-full border border-amber-200/80 shadow-2xs">
             <Camera className="w-3.5 h-3.5 text-amber-600" />
-            <span>Dokumentasi &amp; Ulasan Asli Konsumen</span>
+            <span>{t.testimonials.badge}</span>
           </div>
           
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight lg:whitespace-nowrap">
-            Bukti Nyata Kepercayaan Sekolah &amp; Kontingen
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight [text-wrap:balance]">
+            {t.testimonials.headline}
           </h2>
           
-          <p className="text-slate-600 text-xs sm:text-sm leading-relaxed max-w-2xl mx-auto">
-            Dokumentasi asli penampilan parade, kejuaraan, dan kepuasan langsung para konsumen yang mempercayakan kebutuhan kostum serta alat drumband di workshop Marching Pose Yogyakarta.
+          <p className="text-slate-600 text-xs sm:text-sm md:text-[15px] leading-relaxed max-w-2xl mx-auto">
+            {t.testimonials.subtitle}
           </p>
-        </div>
+        </ScrollReveal>
+      </div>
 
-        {/* Testimonials Marquee Track (Scrolling to Right) */}
-        <div className="relative -mx-6 sm:-mx-10 md:-mx-14 lg:-mx-18 xl:-mx-24 2xl:-mx-28 overflow-hidden py-3">
+      {/* Testimonials Marquee Track (Scrolling to Right) */}
+      <ScrollReveal variant="up" delay={120} className="relative w-full overflow-hidden py-3">
           {/* Left & Right Blur/Fade Edge Overlays */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 sm:w-24 lg:w-32 bg-gradient-to-r from-slate-50 via-slate-50/75 to-transparent backdrop-blur-[2px]"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 sm:w-24 lg:w-32 bg-gradient-to-r from-[#f6f8fb] via-[#f6f8fb]/75 to-transparent backdrop-blur-[2px]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 sm:w-24 lg:w-32 bg-gradient-to-l from-slate-50 via-slate-50/75 to-transparent backdrop-blur-[2px]"
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 sm:w-24 lg:w-32 bg-gradient-to-l from-[#f6f8fb] via-[#f6f8fb]/75 to-transparent backdrop-blur-[2px]"
           />
           <div className="animate-marquee-right flex w-max">
             {[...testimonials, ...testimonials].map((item, idx) => (
@@ -145,12 +150,22 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
               </div>
 
               {/* Author Footer */}
-              <div className="px-6 pb-6 pt-2 border-t border-slate-100/90 flex items-center gap-3.5 mt-auto">
-                <div
-                  className={`w-11 h-11 rounded-2xl ${item.avatarBg} text-amber-300 font-bold text-sm flex items-center justify-center shadow-sm flex-shrink-0`}
-                >
-                  {item.avatarText}
-                </div>
+              <div className="px-6 pb-6 pt-3 border-t border-slate-100/90 flex items-center gap-3.5 mt-auto">
+                {item.avatarImage ? (
+                  <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-amber-300/80 shadow-sm flex-shrink-0 bg-slate-100">
+                    <img
+                      src={item.avatarImage}
+                      alt={item.name}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className={`w-11 h-11 rounded-full ${item.avatarBg} text-amber-300 font-bold text-sm flex items-center justify-center shadow-sm flex-shrink-0`}
+                  >
+                    {item.avatarText}
+                  </div>
+                )}
                 <div className="min-w-0">
                   <h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-tight truncate">
                     {item.name}
@@ -167,11 +182,7 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
             </div>
           ))}
           </div>
-        </div>
-
-
-
-      </div>
+        </ScrollReveal>
 
       {/* ================= LIGHTBOX PHOTO MODAL ================= */}
       {selectedPhoto && (
@@ -224,9 +235,18 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
                 <p className="text-xs sm:text-sm text-slate-600 italic">
                   "{selectedPhoto.quote}"
                 </p>
-                <p className="text-xs font-semibold text-slate-800 pt-1">
-                  — {selectedPhoto.name} ({selectedPhoto.role})
-                </p>
+                <div className="flex items-center gap-2.5 pt-1">
+                  {selectedPhoto.avatarImage && (
+                    <img
+                      src={selectedPhoto.avatarImage}
+                      alt={selectedPhoto.name}
+                      className="w-7 h-7 rounded-full object-cover object-top border border-amber-300/80 shrink-0"
+                    />
+                  )}
+                  <p className="text-xs font-semibold text-slate-800">
+                    — {selectedPhoto.name} ({selectedPhoto.role})
+                  </p>
+                </div>
               </div>
 
               <a
@@ -237,7 +257,7 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs transition-colors flex-shrink-0"
               >
-                <span>Tanya Paket Serupa via WA</span>
+                <span>{t.testimonials.askSimilarWa}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -247,5 +267,6 @@ export default function Testimonials({ storeInfo = WORKSHOP_INFO }) {
       )}
 
     </section>
+    </div>
   );
 }

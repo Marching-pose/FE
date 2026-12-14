@@ -15,9 +15,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { adminApi } from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
 import { resolveProductFallbackImage } from '../utils/mappers';
 import { formatApiError, validateImageFile } from '../utils/upload';
-import AdminImportModal from './AdminImportModal';
+import PaginationBar from './PaginationBar';
+import CustomSelect from './CustomSelect';
 
 const formatRupiah = (amount) =>
   new Intl.NumberFormat('id-ID', {
@@ -34,10 +36,13 @@ export default function AdminCatalogTab({
   onRefresh,
   onToast,
 }) {
+  const { lang, t } = useLanguage();
+  const tc = t.admin.catalogTab;
   const [subTab, setSubTab] = useState('products'); // 'products' | 'categories'
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [importEntity, setImportEntity] = useState(null); // null | 'products' | 'categories'
+  const [productsPage, setProductsPage] = useState(1);
+  const [categoriesPage, setCategoriesPage] = useState(1);
 
   // Product Modal State
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -90,6 +95,26 @@ export default function AdminCatalogTab({
       return matchesCat && searchable.includes(q);
     });
   }, [products, searchQuery, categoryFilter]);
+
+  const PRODUCTS_PER_PAGE = 10;
+  const safeProductsPage = Math.min(
+    productsPage,
+    Math.max(1, Math.ceil(visibleProducts.length / PRODUCTS_PER_PAGE))
+  );
+  const paginatedProducts = useMemo(() => {
+    const start = (safeProductsPage - 1) * PRODUCTS_PER_PAGE;
+    return visibleProducts.slice(start, start + PRODUCTS_PER_PAGE);
+  }, [visibleProducts, safeProductsPage]);
+
+  const CATEGORIES_PER_PAGE = 10;
+  const safeCategoriesPage = Math.min(
+    categoriesPage,
+    Math.max(1, Math.ceil(categories.length / CATEGORIES_PER_PAGE))
+  );
+  const paginatedCategories = useMemo(() => {
+    const start = (safeCategoriesPage - 1) * CATEGORIES_PER_PAGE;
+    return categories.slice(start, start + CATEGORIES_PER_PAGE);
+  }, [categories, safeCategoriesPage]);
 
   const productCountByCategory = useMemo(() => {
     const map = new Map();
@@ -318,66 +343,46 @@ export default function AdminCatalogTab({
   };
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="flex flex-1 min-h-0 flex-col animate-fadeIn">
       {/* Header & Sub-Tab Switcher */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+      <div className="flex flex-1 min-h-0 flex-col bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-4 overflow-hidden">
+        <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200">
-              Manajemen Katalog &amp; Kategori
+              {tc.badge}
             </span>
             <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-              Kelola Katalog Produk &amp; Kategori
+              {tc.title}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Tambah, ubah, atur ketersediaan, atau hapus produk serta kategori yang tampil di Landing Page dan Marketplace Pelanggan.
+              {tc.subtitle}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {subTab === 'products' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setImportEntity('products')}
-                  className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
-                >
-                  <Upload className="w-4 h-4 text-[#996515]" />
-                  <span>Import Produk</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openCreateProductModal}
-                  className="px-4 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah Produk</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={openCreateProductModal}
+                className="px-4 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{tc.addProductBtn}</span>
+              </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setImportEntity('categories')}
-                  className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
-                >
-                  <Upload className="w-4 h-4 text-[#996515]" />
-                  <span>Import Kategori</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openCreateCategoryModal}
-                  className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah Kategori</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={openCreateCategoryModal}
+                className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{tc.addCategoryBtn}</span>
+              </button>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/70">
             <button
               type="button"
@@ -389,7 +394,7 @@ export default function AdminCatalogTab({
               }`}
             >
               <Package className="w-3.5 h-3.5 text-amber-600" />
-              <span>Produk Katalog ({products.length})</span>
+              <span>{tc.productsSubTab} ({products.length})</span>
             </button>
             <button
               type="button"
@@ -401,7 +406,7 @@ export default function AdminCatalogTab({
               }`}
             >
               <FolderTree className="w-3.5 h-3.5 text-amber-600" />
-              <span>Kategori Produk ({categories.length})</span>
+              <span>{tc.categoriesSubTab} ({categories.length})</span>
             </button>
           </div>
 
@@ -412,45 +417,51 @@ export default function AdminCatalogTab({
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama produk, bahan, ukuran..."
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setProductsPage(1);
+                  }}
+                  placeholder={tc.searchPh}
                   className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
-              <select
-                aria-label="Filter Kategori Produk"
+              <CustomSelect
+                ariaLabel={tc.allCategories}
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white text-slate-700 outline-none focus:ring-2 focus:ring-amber-500"
-              >
-                <option value="all">Semua Kategori</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => {
+                  setCategoryFilter(val);
+                  setProductsPage(1);
+                }}
+                align="right"
+                className="w-full sm:w-52"
+                options={[
+                  { value: 'all', label: tc.allCategories },
+                  ...categories.map((c) => ({ value: String(c.id), label: c.name })),
+                ]}
+                triggerClassName="px-3.5 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white text-slate-700 hover:border-slate-300 focus:ring-2 focus:ring-amber-500"
+              />
             </div>
           )}
         </div>
 
         {/* SUB-TAB 1: PRODUCTS TABLE */}
         {subTab === 'products' && (
-          <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
+          <>
+          <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
+            <table className="w-full min-w-[720px] text-left text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                 <tr>
-                  <th className="py-3.5 px-4">Produk</th>
-                  <th className="py-3.5 px-4">Kategori</th>
-                  <th className="py-3.5 px-4">Material &amp; Ukuran</th>
-                  <th className="py-3.5 px-4 text-right">Harga Dasar</th>
-                  <th className="py-3.5 px-4 text-center">Ketersediaan</th>
-                  <th className="py-3.5 px-4 text-center">Aksi</th>
+                  <th className="py-3.5 px-4">{lang === 'en' ? 'Product' : 'Produk'}</th>
+                  <th className="py-3.5 px-4">{lang === 'en' ? 'Category' : 'Kategori'}</th>
+                  <th className="py-3.5 px-4">{lang === 'en' ? 'Material & Size' : 'Material & Ukuran'}</th>
+                  <th className="py-3.5 px-4 text-right">{lang === 'en' ? 'Base Price' : 'Harga Dasar'}</th>
+                  <th className="py-3.5 px-4 text-center">{lang === 'en' ? 'Availability' : 'Ketersediaan'}</th>
+                  <th className="py-3.5 px-4 text-center">{lang === 'en' ? 'Actions' : 'Aksi'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {visibleProducts.length > 0 ? (
-                  visibleProducts.map((prod) => {
+                {paginatedProducts.length > 0 ? (
+                  paginatedProducts.map((prod) => {
                     const hasPrice = prod.price !== null && prod.price !== undefined;
                     const isAvailable = prod.is_available !== false;
                     const isToggling = togglingProductId === prod.id;
@@ -555,13 +566,25 @@ export default function AdminCatalogTab({
               </tbody>
             </table>
           </div>
+          <div className="shrink-0">
+            <PaginationBar
+              currentPage={safeProductsPage}
+              totalItems={visibleProducts.length}
+              itemsPerPage={PRODUCTS_PER_PAGE}
+              onPageChange={setProductsPage}
+              itemLabelId="produk"
+              itemLabelEn="products"
+            />
+          </div>
+          </>
         )}
 
         {/* SUB-TAB 2: CATEGORIES TABLE */}
         {subTab === 'categories' && (
-          <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
+          <>
+          <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
+            <table className="w-full min-w-[680px] text-left text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                 <tr>
                   <th className="py-3.5 px-4">ID</th>
                   <th className="py-3.5 px-4">Nama Kategori</th>
@@ -572,8 +595,8 @@ export default function AdminCatalogTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {categories.length > 0 ? (
-                  categories.map((cat) => (
+                {paginatedCategories.length > 0 ? (
+                  paginatedCategories.map((cat) => (
                     <tr key={cat.id} className="hover:bg-slate-50 transition-colors">
                       <td className="py-3.5 px-4 font-mono text-slate-500">#{cat.id}</td>
                       <td className="py-3.5 px-4 font-extrabold text-slate-900">{cat.name}</td>
@@ -620,14 +643,30 @@ export default function AdminCatalogTab({
               </tbody>
             </table>
           </div>
+          <div className="shrink-0">
+            <PaginationBar
+              currentPage={safeCategoriesPage}
+              totalItems={categories.length}
+              itemsPerPage={CATEGORIES_PER_PAGE}
+              onPageChange={setCategoriesPage}
+              itemLabelId="kategori"
+              itemLabelEn="categories"
+            />
+          </div>
+          </>
         )}
       </div>
 
       {/* MODAL FORM PRODUK (CREATE / UPDATE) */}
       {isProductModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto">
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-3xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsProductModalOpen(false);
+          }}
+        >
+          <div className="flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-hidden">
+            <div className="shrink-0 p-6 border-b border-slate-100 flex items-center justify-between bg-white">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                   Katalog Produk
@@ -645,27 +684,29 @@ export default function AdminCatalogTab({
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSaveProduct} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Kategori Produk *
                   </label>
-                  <select
-                    required
+                  <CustomSelect
+                    ariaLabel="Kategori Produk"
                     value={productForm.category_id}
-                    onChange={(e) =>
-                      setProductForm({ ...productForm, category_id: e.target.value })
+                    onChange={(val) =>
+                      setProductForm({ ...productForm, category_id: String(val) })
                     }
-                    className="w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="">-- Pilih Kategori --</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="-- Pilih Kategori --"
+                    className="w-full"
+                    options={[
+                      { value: '', label: '-- Pilih Kategori --' },
+                      ...categories.map((c) => ({
+                        value: String(c.id),
+                        label: c.name,
+                      })),
+                    ]}
+                    triggerClassName="px-3.5 py-2.5 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-amber-300 focus:ring-2 focus:ring-amber-500"
+                  />
                 </div>
 
                 <div>
@@ -939,14 +980,6 @@ export default function AdminCatalogTab({
           </div>
         </div>
       )}
-
-      <AdminImportModal
-        isOpen={Boolean(importEntity)}
-        entity={importEntity || 'products'}
-        onClose={() => setImportEntity(null)}
-        onImportSuccess={onRefresh}
-        onToast={onToast}
-      />
     </div>
   );
 }

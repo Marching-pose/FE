@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { NAV_LINKS } from '../data/mockData';
-import { Menu, X, User, LogIn, LogOut, LayoutDashboard } from 'lucide-react';
+import { Menu, X, User, LogIn, LogOut, LayoutDashboard, Globe } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Navbar({ onNavigate, currentUser, onLogout }) {
+  const { lang, setLang, t } = useLanguage();
+  const navLinks = t.nav.links;
   const [isScrolled, setIsScrolled] = useState(false);
   const [isPastHero, setIsPastHero] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [activeHref, setActiveHref] = useState(() => {
     const hash = window.location.hash;
-    return NAV_LINKS.some((link) => link.href === hash) ? hash : null;
+    return navLinks.some((link) => link.href === hash) ? hash : null;
   });
 
   useEffect(() => {
@@ -45,22 +47,22 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
 
   const isAdmin = currentUser?.role === 'admin';
   const dashboardTarget = isAdmin ? 'admin-login' : 'customer';
-  const dashboardLabel = isAdmin ? 'Portal Admin' : 'Portal Pelanggan';
+  const dashboardLabel = isAdmin ? t.nav.adminPortal : t.nav.customerPortal;
   const userSubLabel =
     currentUser?.institution_name ||
-    (isAdmin ? 'Pemilik Workshop' : currentUser?.email) ||
-    'Pelanggan';
+    (isAdmin ? t.nav.ownerRole : currentUser?.email) ||
+    t.nav.customerRole;
 
   return (
-    <header className="fixed top-3 sm:top-5 inset-x-0 z-50 flex justify-center px-3 sm:px-6 pointer-events-none transition-all duration-300">
-      <div className="w-full max-w-6xl xl:max-w-7xl flex flex-col pointer-events-auto">
+    <header className="fixed top-3 sm:top-4 inset-x-0 z-50 pointer-events-none transition-all duration-300">
+      <div className="site-container flex flex-col pointer-events-auto">
         <div
           className={`w-full rounded-full transition-all duration-300 flex items-center justify-between px-3 sm:px-5 py-2 sm:py-2.5 ${
             isPastHero
-              ? 'bg-white/65 backdrop-blur-xl shadow-[0_10px_35px_rgba(7,21,39,0.10)] border border-white/70 ring-1 ring-slate-900/5'
+              ? 'bg-white/85 backdrop-blur-xl shadow-[0_10px_35px_rgba(7,21,39,0.10)] border border-slate-200/80'
               : isScrolled
-                ? 'bg-[#071527]/40 backdrop-blur-xl shadow-[0_10px_35px_rgba(4,14,27,0.28)] border border-white/20'
-                : 'bg-white/10 backdrop-blur-md shadow-[0_8px_32px_rgba(4,14,27,0.20)] border border-white/20'
+                ? 'bg-[#071527]/85 backdrop-blur-xl shadow-[0_10px_35px_rgba(4,14,27,0.35)] border border-white/15'
+                : 'bg-[#071527]/45 backdrop-blur-md shadow-[0_8px_32px_rgba(4,14,27,0.22)] border border-white/15'
           }`}
         >
           <a
@@ -77,28 +79,28 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
             </div>
             <div className="hidden xs:block sm:block text-left">
               <span
-                className={`block text-xs sm:text-sm font-extrabold leading-tight tracking-tight transition-colors ${
+                className={`block text-xs sm:text-sm font-extrabold uppercase leading-tight tracking-wide transition-colors ${
                   isPastHero ? 'text-[#0f2744]' : 'text-white'
                 }`}
               >
                 Marching Pose
               </span>
               <span
-                className={`block text-[9px] sm:text-[10px] font-bold tracking-wider uppercase transition-colors ${
+                className={`block text-[9px] sm:text-[10px] font-bold tracking-[0.16em] uppercase transition-colors ${
                   isPastHero ? 'text-amber-600' : 'text-amber-300'
                 }`}
               >
-                Drumband &amp; Kostum Yogyakarta
+                All About Marching
               </span>
             </div>
           </a>
 
           <nav className="hidden lg:flex items-center gap-6 xl:gap-8">
-            {NAV_LINKS.map((link) => {
+            {navLinks.map((link) => {
               const isActive = activeHref === link.href;
               return (
                 <a
-                  key={link.name}
+                  key={link.href}
                   href={link.href}
                   onClick={() => handleNavClick(link.href)}
                   className={`group relative py-1.5 text-xs xl:text-[13px] transition-colors duration-200 ${
@@ -126,6 +128,53 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
           </nav>
 
           <div className="hidden md:flex items-center gap-2 sm:gap-2.5">
+            {/* Language Switcher ID / EN */}
+            <div
+              role="group"
+              aria-label="Language switcher"
+              className={`inline-flex items-center rounded-full p-0.5 border text-[11px] font-extrabold transition-colors ${
+                isPastHero
+                  ? 'bg-slate-100/90 border-slate-200 text-slate-600'
+                  : 'bg-white/10 border-white/20 text-white/80'
+              }`}
+            >
+              <Globe
+                className={`w-3.5 h-3.5 ml-2 mr-1 ${
+                  isPastHero ? 'text-amber-600' : 'text-amber-300'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setLang('id')}
+                className={`px-2 py-1 rounded-full transition-all ${
+                  lang === 'id'
+                    ? isPastHero
+                      ? 'bg-[#0f2744] text-white shadow-2xs'
+                      : 'bg-amber-400 text-[#071527] shadow-2xs'
+                    : isPastHero
+                      ? 'hover:text-slate-900'
+                      : 'hover:text-white'
+                }`}
+              >
+                ID
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2 py-1 rounded-full transition-all ${
+                  lang === 'en'
+                    ? isPastHero
+                      ? 'bg-[#0f2744] text-white shadow-2xs'
+                      : 'bg-amber-400 text-[#071527] shadow-2xs'
+                    : isPastHero
+                      ? 'hover:text-slate-900'
+                      : 'hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+
             {currentUser ? (
               <>
                 <button
@@ -201,7 +250,7 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
                   }`}
                 >
                   <User className={`w-3.5 h-3.5 ${isPastHero ? 'text-amber-600' : 'text-amber-300'}`} />
-                  <span>Daftar</span>
+                  <span>{t.nav.register}</span>
                 </button>
                 <button
                   type="button"
@@ -212,13 +261,26 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
                       : 'bg-amber-400 hover:bg-amber-300 text-[#071527]'
                   }`}
                 >
-                  <span>Masuk</span>
+                  <span>{t.nav.login}</span>
                 </button>
               </>
             )}
           </div>
 
           <div className="flex md:hidden items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setLang(lang === 'id' ? 'en' : 'id')}
+              aria-label="Switch language"
+              className={`px-2.5 py-1.5 rounded-full text-[11px] font-extrabold border inline-flex items-center gap-1 transition-colors ${
+                isPastHero
+                  ? 'bg-white/90 text-slate-700 border-slate-200'
+                  : 'bg-white/15 text-white border-white/25'
+              }`}
+            >
+              <Globe className={`w-3 h-3 ${isPastHero ? 'text-amber-600' : 'text-amber-300'}`} />
+              <span>{lang.toUpperCase()}</span>
+            </button>
             {!currentUser && (
               <button
                 type="button"
@@ -230,7 +292,7 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
                 }`}
               >
                 <LogIn className="w-3 h-3" />
-                <span>Masuk</span>
+                <span>{t.nav.login}</span>
               </button>
             )}
 
@@ -300,11 +362,11 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
             )}
 
             <div className="flex flex-col gap-1">
-              {NAV_LINKS.map((link) => {
+              {navLinks.map((link) => {
                 const isActive = activeHref === link.href;
                 return (
                   <a
-                    key={link.name}
+                    key={link.href}
                     href={link.href}
                     onClick={() => {
                       handleNavClick(link.href);
@@ -333,7 +395,7 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
                   className="w-full flex items-center justify-center gap-1.5 bg-amber-50/80 hover:bg-amber-50 text-slate-800 text-xs font-bold py-2.5 rounded-full border border-slate-200"
                 >
                   <User className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Daftar</span>
+                  <span>{t.nav.register}</span>
                 </button>
                 <button
                   type="button"
@@ -344,7 +406,7 @@ export default function Navbar({ onNavigate, currentUser, onLogout }) {
                   className="w-full flex items-center justify-center gap-1.5 bg-[#0f2744] hover:bg-[#16365c] text-white text-xs font-bold py-2.5 rounded-full"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  <span>Masuk</span>
+                  <span>{t.nav.login}</span>
                 </button>
               </div>
             )}

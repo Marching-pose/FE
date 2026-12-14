@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import WhyChooseUs from './components/WhyChooseUs';
 import Catalog from './components/Catalog';
+import HowToOrder from './components/HowToOrder';
 import Testimonials from './components/Testimonials';
 import WorkshopLocation from './components/WorkshopLocation';
 import CtaBanner from './components/CtaBanner';
@@ -12,7 +13,7 @@ import LoginPage from './components/LoginPage';
 import AdminLoginPage from './components/AdminLoginPage';
 import AiChatbot from './components/AiChatbot';
 import CustomerDashboard from './components/CustomerDashboard';
-import { PRODUCTS, WORKSHOP_INFO } from './data/mockData';
+import { CATALOG_CATEGORIES, PRODUCTS, WORKSHOP_INFO } from './data/mockData';
 import {
   authApi,
   catalogApi,
@@ -23,30 +24,22 @@ import {
   storeApi,
 } from './services/api';
 import { mapBackendProduct, mapBackendStoreInfo } from './utils/mappers';
+import { useLanguage } from './context/LanguageContext';
 
 export default function App() {
+  const { t } = useLanguage();
   const [currentView, setCurrentView] = useState('landing'); // 'landing' | 'login' | 'register' | 'admin-login' | 'customer'
   const [selectedProductId, setSelectedProductId] = useState(null);
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
   const [products, setProducts] = useState(PRODUCTS);
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(CATALOG_CATEGORIES);
   const [storeInfo, setStoreInfo] = useState(WORKSHOP_INFO);
+  const [loginNotice, setLoginNotice] = useState('');
+  const [redirectToMarketplaceAfterLogin, setRedirectToMarketplaceAfterLogin] = useState(false);
 
   const refreshPublicCatalog = useCallback(async () => {
-    const [catRes, prodRes] = await Promise.allSettled([
-      catalogApi.getCategories(),
-      catalogApi.getProducts({ limit: 50 }),
-    ]);
-    if (catRes.status === 'fulfilled' && Array.isArray(catRes.value?.data)) {
-      setCategories(catRes.value.data);
-    }
-    if (
-      prodRes.status === 'fulfilled' &&
-      Array.isArray(prodRes.value?.data) &&
-      prodRes.value.data.length > 0
-    ) {
-      setProducts(prodRes.value.data.map(mapBackendProduct));
-    }
+    setCategories(CATALOG_CATEGORIES);
+    setProducts(PRODUCTS);
   }, []);
 
   // Check saved login session, validate token, fetch live store/catalog data, and listen to URL hash
@@ -100,6 +93,9 @@ export default function App() {
   }, [refreshPublicCatalog]);
 
   const handleNavigate = (view) => {
+    if (view !== 'login' && view !== 'register') {
+      setLoginNotice('');
+    }
     if (view === 'customer' && !getToken()) {
       setCurrentView('login');
       window.location.hash = '#login';
@@ -110,11 +106,31 @@ export default function App() {
     if (view === 'login') window.location.hash = '#login';
     else if (view === 'register') window.location.hash = '#register';
     else if (view === 'admin-login') window.location.hash = '#admin';
-    else if (view === 'customer') window.location.hash = '#customer/overview';
-    else {
+    else if (view === 'customer') {
+      window.location.hash = redirectToMarketplaceAfterLogin
+        ? '#customer/marketplace'
+        : '#customer/overview';
+      setRedirectToMarketplaceAfterLogin(false);
+    } else {
       window.location.hash = '#';
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const handleRequireLoginForCatalog = () => {
+    setRedirectToMarketplaceAfterLogin(true);
+    setLoginNotice(t.catalog.loginNotice(products.length));
+    setCurrentView('login');
+    window.location.hash = '#login';
+  };
+
+  const handleOpenMarketplace = () => {
+    if (!currentUser || !getToken()) {
+      handleRequireLoginForCatalog();
+      return;
+    }
+    setCurrentView('customer');
+    window.location.hash = '#customer/marketplace';
   };
 
   const handleLoginSuccess = (user) => {
@@ -135,7 +151,10 @@ export default function App() {
     setCurrentUser(null);
   };
 
-  const selectedProduct = products.find((p) => String(p.id) === String(selectedProductId));
+  const activeProducts = PRODUCTS;
+  const activeCategories = CATALOG_CATEGORIES;
+
+  const selectedProduct = activeProducts.find((p) => String(p.id) === String(selectedProductId));
 
   if (currentView === 'customer') {
     if (!getToken()) {
@@ -151,8 +170,8 @@ export default function App() {
     return (
       <CustomerDashboard
         customer={currentUser || undefined}
-        products={products}
-        categories={categories}
+        products={activeProducts}
+        categories={activeCategories}
         storeInfo={storeInfo}
         onProfileUpdated={(updatedUser) => {
           setCurrentUser(updatedUser);
@@ -173,6 +192,7 @@ export default function App() {
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
         initialTab="masuk"
+        initialNotice={loginNotice}
         storeInfo={storeInfo}
       />
     );
@@ -184,6 +204,7 @@ export default function App() {
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
         initialTab="daftar"
+        initialNotice={loginNotice}
         storeInfo={storeInfo}
       />
     );
@@ -206,7 +227,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f8fb] text-slate-800 flex flex-col font-sans selection:bg-amber-200 selection:text-amber-900">
+    <div className="min-h-screen bg-white text-slate-800 flex flex-col font-sans selection:bg-amber-200 selection:text-amber-900">
       <Navbar
         onNavigate={handleNavigate}
         currentUser={currentUser}
@@ -215,7 +236,7 @@ export default function App() {
 
       <main className="flex-1">
         <Hero
-          products={products}
+          products={activeProducts}
           storeInfo={storeInfo}
           onSelectProduct={(id) => setSelectedProductId(id)}
           onNavigate={handleNavigate}
@@ -225,10 +246,15 @@ export default function App() {
         <WhyChooseUs storeInfo={storeInfo} />
 
         <Catalog
-          products={products}
-          categories={categories}
+          products={activeProducts}
+          categories={activeCategories}
+          currentUser={currentUser}
           onSelectProduct={(id) => setSelectedProductId(id)}
+          onRequireLogin={handleRequireLoginForCatalog}
+          onOpenMarketplace={handleOpenMarketplace}
         />
+
+        <HowToOrder />
 
         <Testimonials storeInfo={storeInfo} />
 

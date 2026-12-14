@@ -1,7 +1,5 @@
 export const MAX_IMAGE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-export const MAX_IMPORT_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
-export const ALLOWED_IMPORT_EXTENSIONS = ['.xlsx', '.csv'];
 
 export const INDONESIA_PROVINCES = [
   'Aceh',
@@ -75,43 +73,6 @@ export function validateImageFile(file) {
 }
 
 /**
- * Validate an Excel (.xlsx) or CSV (.csv) file before sending multipart/form-data to import endpoints.
- * Old binary .xls format is rejected explicitly. Maximum size: 4 MB.
- */
-export function validateImportFile(file) {
-  if (!file) {
-    return { valid: false, error: 'Pilih file Excel (.xlsx) atau CSV (.csv) terlebih dahulu.' };
-  }
-  const fileName = String(file.name || '').trim().toLowerCase();
-  if (fileName.endsWith('.xls')) {
-    return {
-      valid: false,
-      error: 'Format .xls biner lama tidak didukung. Simpan ulang file sebagai .xlsx atau .csv.',
-    };
-  }
-  const hasAllowedExt = ALLOWED_IMPORT_EXTENSIONS.some((ext) => fileName.endsWith(ext));
-  if (!hasAllowedExt) {
-    return {
-      valid: false,
-      error: 'Format file tidak didukung. Gunakan file Excel (.xlsx) atau CSV (.csv).',
-    };
-  }
-  if (file.size <= 0) {
-    return {
-      valid: false,
-      error: 'File import tidak boleh kosong.',
-    };
-  }
-  if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
-    return {
-      valid: false,
-      error: 'Ukuran file import maksimal 4 MB.',
-    };
-  }
-  return { valid: true, error: '' };
-}
-
-/**
  * Format ApiError or generic Error into user-friendly Indonesian messages,
  * covering 400 VALIDATION_ERROR, 413 PAYLOAD_TOO_LARGE, 422 ORDER_LOCKED, and 503 SERVICE_UNAVAILABLE.
  */
@@ -131,7 +92,7 @@ export function formatApiError(err, fallback = 'Terjadi kesalahan. Silakan coba 
     return err.message || 'Pesanan sudah terkunci (Siap Kirim / Selesai / Dibatalkan) dan item tidak dapat diedit lagi.';
   }
   if (status === 400 || code === 'VALIDATION_ERROR') {
-    return firstValidation || err.message || 'Data atau file tidak valid. Periksa kembali format dan ukuran file (maks. 4 MB).';
+    return firstValidation || err.message || 'Data tidak valid. Periksa format dan ukuran file (JPG/PNG/WebP, maks. 4 MB).';
   }
 
   return firstValidation || err.message || fallback;

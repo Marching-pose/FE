@@ -10,6 +10,9 @@ import {
   X,
 } from 'lucide-react';
 import { chatbotApi } from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
+import PaginationBar from './PaginationBar';
+import CustomSelect from './CustomSelect';
 
 function normalizeChatLog(log, idx) {
   const modeRaw = String(
@@ -40,7 +43,11 @@ function normalizeChatLog(log, idx) {
   };
 }
 
+const LOGS_PER_PAGE = 10;
+
 export default function AdminChatbotLogsTab() {
+  const { t } = useLanguage();
+  const tl = t.admin.chatbotLogsTab;
   const [logs, setLogs] = useState([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -55,7 +62,7 @@ export default function AdminChatbotLogsTab() {
     setIsLoading(true);
     setErrorMsg('');
     try {
-      const res = await chatbotApi.getLogs({ page: targetPage, limit: 15 });
+      const res = await chatbotApi.getLogs({ page: targetPage, limit: LOGS_PER_PAGE });
       const items = Array.isArray(res?.data) ? res.data : [];
       setLogs(items.map(normalizeChatLog));
       const meta = res?.meta || {};
@@ -85,17 +92,17 @@ export default function AdminChatbotLogsTab() {
   }, [logs, searchQuery, modeFilter]);
 
   return (
-    <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 animate-fadeIn">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+    <div className="flex flex-1 min-h-0 flex-col bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-4 overflow-hidden animate-fadeIn">
+      <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200">
-            Monitoring AI Assistant
+            {tl.badge}
           </span>
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-            Riwayat Log Percakapan Chatbot AI
+            {tl.title}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Pantau pertanyaan pelanggan dan kueri asisten owner yang tercatat oleh sistem AI Marching Pose.
+            {tl.subtitle}
           </p>
         </div>
 
@@ -106,7 +113,7 @@ export default function AdminChatbotLogsTab() {
           className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl border border-slate-200 inline-flex items-center gap-1.5 disabled:opacity-60"
         >
           <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Muat Ulang Log</span>
+          <span>{tl.reloadBtn}</span>
         </button>
       </div>
 
@@ -116,7 +123,7 @@ export default function AdminChatbotLogsTab() {
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 text-xs">
+      <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 text-xs">
         <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
           <div className="relative w-full sm:max-w-sm">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -124,37 +131,39 @@ export default function AdminChatbotLogsTab() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari pertanyaan, jawaban AI, atau session ID..."
+              placeholder={tl.searchPh}
               className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
 
-          <select
-            aria-label="Filter Mode Chatbot"
+          <CustomSelect
+            ariaLabel={tl.allModes}
             value={modeFilter}
-            onChange={(e) => setModeFilter(e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 outline-none focus:ring-2 focus:ring-amber-500"
-          >
-            <option value="all">Semua Mode</option>
-            <option value="customer">Chatbot Pelanggan</option>
-            <option value="owner">Asisten Owner AI</option>
-          </select>
+            onChange={(val) => setModeFilter(val)}
+            className="w-full sm:w-48"
+            options={[
+              { value: 'all', label: tl.allModes },
+              { value: 'customer', label: tl.customerMode },
+              { value: 'owner', label: tl.ownerMode },
+            ]}
+            triggerClassName="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:border-slate-300 focus:ring-2 focus:ring-amber-500"
+          />
         </div>
 
         <span className="text-xs font-semibold text-slate-500">
-          Total {totalCount} log tercatat
+          {tl.totalLogs(totalCount)}
         </span>
       </div>
 
-      <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
+      <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
+        <table className="w-full min-w-[720px] text-left text-xs">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
             <tr>
-              <th className="py-3.5 px-4">Waktu &amp; Sesi</th>
-              <th className="py-3.5 px-4">Mode</th>
-              <th className="py-3.5 px-4">Pesan Pengguna</th>
-              <th className="py-3.5 px-4">Balasan AI</th>
-              <th className="py-3.5 px-4 text-center">Aksi</th>
+              <th className="py-3.5 px-4">{tl.colTime}</th>
+              <th className="py-3.5 px-4">{tl.colMode}</th>
+              <th className="py-3.5 px-4">{tl.colQuestion}</th>
+              <th className="py-3.5 px-4">{tl.colReply}</th>
+              <th className="py-3.5 px-4 text-center">{tl.colDetail}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -162,7 +171,7 @@ export default function AdminChatbotLogsTab() {
               <tr>
                 <td colSpan={5} className="py-12 text-center text-xs text-slate-400">
                   <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-amber-600" />
-                  Memuat riwayat percakapan chatbot...
+                  {tl.loading}
                 </td>
               </tr>
             ) : visibleLogs.length > 0 ? (
@@ -221,30 +230,24 @@ export default function AdminChatbotLogsTab() {
       </div>
 
       {/* Server-side Pagination */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs">
-        <p className="text-slate-500">
-          Halaman <strong className="text-slate-800">{page}</strong> dari{' '}
-          <strong className="text-slate-800">{totalPages}</strong>
-        </p>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={page <= 1 || isLoading}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Sebelumnya
-          </button>
-          <button
-            type="button"
-            disabled={page >= totalPages || isLoading}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Berikutnya
-          </button>
-        </div>
+      <div className="shrink-0">
+        <PaginationBar
+          currentPage={page}
+          totalItems={
+            searchQuery.trim() || modeFilter !== 'all'
+              ? visibleLogs.length
+              : Math.max(
+                  totalCount,
+                  totalPages > 1 ? (totalPages - 1) * LOGS_PER_PAGE + logs.length : logs.length
+                )
+          }
+          itemsPerPage={LOGS_PER_PAGE}
+          onPageChange={(nextPage) => {
+            if (!isLoading) setPage(nextPage);
+          }}
+          itemLabelId="log"
+          itemLabelEn="logs"
+        />
       </div>
 
       {/* Modal Detail Log */}
