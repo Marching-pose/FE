@@ -270,4 +270,53 @@ export const adminApi = {
   },
   deleteTestimonial: (id) =>
     apiRequest(`/admin/testimonials/${id}`, { method: 'DELETE' }),
+
+  downloadImportTemplate: async (entity) => {
+    const url = `${API_BASE_URL}/admin/${entity}/import/template`;
+    const token = getToken();
+    let res;
+    try {
+      res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    } catch {
+      throw new ApiError('Tidak dapat terhubung ke server backend. Pastikan server backend berjalan.', {
+        status: 0,
+        code: 'NETWORK_ERROR',
+      });
+    }
+    if (!res.ok) {
+      if (res.status === 401) clearAuthSession();
+      const ct = res.headers.get('content-type') || '';
+      const errPayload = ct.includes('application/json') ? await res.json().catch(() => null) : null;
+      throw new ApiError(
+        errPayload?.message || `Gagal mengunduh template CSV (${res.status})`,
+        {
+          status: res.status,
+          code: errPayload?.code || 'API_ERROR',
+          errors: Array.isArray(errPayload?.errors) ? errPayload.errors : [],
+        }
+      );
+    }
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+    const filename = match ? decodeURIComponent(match[1].replace(/"/g, '').trim()) : `template_import_${entity}.csv`;
+    return {
+      text: await res.text(),
+      filename,
+    };
+  },
+
+  importEntityData: (entity, file, { mode = 'skip', dry_run = false } = {}) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest(`/admin/${entity}/import`, {
+      method: 'POST',
+      params: {
+        mode,
+        dry_run: String(Boolean(dry_run)),
+      },
+      body: formData,
+    });
+  },
 };

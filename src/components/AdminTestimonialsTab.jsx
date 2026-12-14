@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { adminApi } from '../services/api';
 import { formatApiError, validateImageFile } from '../utils/upload';
+import AdminImportModal from './AdminImportModal';
 
 const EMPTY_FORM = {
   author_name: '',
@@ -33,6 +34,7 @@ export default function AdminTestimonialsTab({ onToast }) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [isSaving, setIsSaving] = useState(false);
@@ -242,6 +244,14 @@ export default function AdminTestimonialsTab({ onToast }) {
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Segarkan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsImportModalOpen(true)}
+            className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Upload className="w-4 h-4 text-[#996515]" />
+            <span>Import Excel / CSV</span>
           </button>
           <button
             type="button"
@@ -614,6 +624,14 @@ export default function AdminTestimonialsTab({ onToast }) {
           </div>
         </div>
       )}
+
+      <AdminImportModal
+        isOpen={isImportModalOpen}
+        entity="testimonials"
+        onClose={() => setIsImportModalOpen(false)}
+        onImportSuccess={loadTestimonials}
+        onToast={onToast}
+      />
     </div>
   );
 }

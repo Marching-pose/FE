@@ -29,6 +29,7 @@ import {
   Trash2,
   TrendingUp,
   Trophy,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ import { WORKSHOP_INFO } from '../data/mockData';
 import AiChatbot from './AiChatbot';
 import AdminCatalogTab from './AdminCatalogTab';
 import AdminChatbotLogsTab from './AdminChatbotLogsTab';
+import AdminImportModal from './AdminImportModal';
 import AdminTestimonialsTab from './AdminTestimonialsTab';
 import { adminApi, catalogApi, getToken, storeApi } from '../services/api';
 import {
@@ -172,6 +174,7 @@ export default function AdminDashboard({
   const [detailCustomer, setDetailCustomer] = useState(null);
   const [isLoadingCustomerDetail, setIsLoadingCustomerDetail] = useState(false);
   const [repeatingOrderId, setRepeatingOrderId] = useState(null);
+  const [importEntity, setImportEntity] = useState(null);
 
   // Filters & Search
   const [customerSearch, setCustomerSearch] = useState('');
@@ -826,7 +829,7 @@ export default function AdminDashboard({
     const firstProduct = catalogProducts[0];
     setNewOrderForm({
       customer_id: firstCustomer ? String(firstCustomer.id) : '',
-      shipping_province: 'D.I. Yogyakarta',
+      shipping_province: firstCustomer?.province || 'D.I. Yogyakarta',
       shipping_address:
         firstCustomer?.address && firstCustomer.address !== '-' ? firstCustomer.address : '',
       payment_scheme: 'dp_50',
@@ -853,6 +856,7 @@ export default function AdminDashboard({
     setNewOrderForm((prev) => ({
       ...prev,
       customer_id: customerId,
+      shipping_province: selected?.province || prev.shipping_province,
       shipping_address:
         selected?.address && selected.address !== '-' ? selected.address : prev.shipping_address,
     }));
@@ -1719,14 +1723,24 @@ export default function AdminDashboard({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={openCreateCustomerModal}
-                  className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah Data Pelanggan</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setImportEntity('customers')}
+                    className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5"
+                  >
+                    <Upload className="w-4 h-4 text-[#996515]" />
+                    <span>Import Excel / CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openCreateCustomerModal}
+                    className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah Data Pelanggan</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
@@ -1793,7 +1807,12 @@ export default function AdminDashboard({
                             </td>
 
                             <td className="py-3.5 px-4 max-w-xs text-slate-600 text-[11px]">
-                              {cust.address}
+                              <span>{cust.address}</span>
+                              {cust.province && (
+                                <span className="block text-[10px] font-semibold text-slate-500 mt-0.5">
+                                  {cust.province}
+                                </span>
+                              )}
                             </td>
 
                             <td className="py-3.5 px-4 text-center">
@@ -1883,14 +1902,24 @@ export default function AdminDashboard({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={openNewOrderModal}
-                  className="px-5 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs sm:text-sm font-bold uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Catat Pesanan Baru</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setImportEntity('orders')}
+                    className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
+                  >
+                    <Upload className="w-4 h-4 text-[#996515]" />
+                    <span>Import Excel / CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewOrderModal}
+                    className="px-5 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs sm:text-sm font-bold uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Catat Pesanan Baru</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center gap-3 text-xs w-full">
@@ -3347,6 +3376,14 @@ export default function AdminDashboard({
           </div>
         </div>
       )}
+
+      <AdminImportModal
+        isOpen={Boolean(importEntity)}
+        entity={importEntity || 'customers'}
+        onClose={() => setImportEntity(null)}
+        onImportSuccess={loadAllAdminData}
+        onToast={showToast}
+      />
 
       {toastMsg && (
         <div

@@ -17,6 +17,7 @@ import {
 import { adminApi } from '../services/api';
 import { resolveProductFallbackImage } from '../utils/mappers';
 import { formatApiError, validateImageFile } from '../utils/upload';
+import AdminImportModal from './AdminImportModal';
 
 const formatRupiah = (amount) =>
   new Intl.NumberFormat('id-ID', {
@@ -36,6 +37,7 @@ export default function AdminCatalogTab({
   const [subTab, setSubTab] = useState('products'); // 'products' | 'categories'
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [importEntity, setImportEntity] = useState(null); // null | 'products' | 'categories'
 
   // Product Modal State
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -334,23 +336,43 @@ export default function AdminCatalogTab({
 
           <div className="flex flex-wrap items-center gap-2">
             {subTab === 'products' ? (
-              <button
-                type="button"
-                onClick={openCreateProductModal}
-                className="px-4 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Produk</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportEntity('products')}
+                  className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
+                >
+                  <Upload className="w-4 h-4 text-[#996515]" />
+                  <span>Import Produk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreateProductModal}
+                  className="px-4 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah Produk</span>
+                </button>
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={openCreateCategoryModal}
-                className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Kategori</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportEntity('categories')}
+                  className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
+                >
+                  <Upload className="w-4 h-4 text-[#996515]" />
+                  <span>Import Kategori</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreateCategoryModal}
+                  className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah Kategori</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -917,6 +939,14 @@ export default function AdminCatalogTab({
           </div>
         </div>
       )}
+
+      <AdminImportModal
+        isOpen={Boolean(importEntity)}
+        entity={importEntity || 'products'}
+        onClose={() => setImportEntity(null)}
+        onImportSuccess={onRefresh}
+        onToast={onToast}
+      />
     </div>
   );
 }
