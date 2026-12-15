@@ -141,8 +141,39 @@ function normalizeTopProducts(rawTop) {
     id: p.product_id ?? p.id ?? idx,
     name: p.product_name ?? p.name ?? p.product_name_snapshot ?? 'Produk',
     quantity: Number(p.total_quantity ?? p.quantity ?? p.sold_qty ?? 0),
-    revenue: Number(p.total_revenue ?? p.revenue ?? p.total_amount ?? 0),
+    revenue: Number(p.total_value ?? p.total_revenue ?? p.revenue ?? p.total_amount ?? 0),
   }));
+}
+
+async function fetchAllPages(fetcher, baseParams = {}, { maxPages = 30, concurrency = 4 } = {}) {
+  const limit = Number(baseParams.limit || 100);
+  const firstRes = await fetcher({ ...baseParams, page: 1, limit });
+  const firstItems = Array.isArray(firstRes?.data) ? firstRes.data : [];
+  const meta = firstRes?.meta || {};
+  const totalPagesRaw =
+    Number(meta.total_pages) ||
+    (Number(meta.total) > 0 ? Math.ceil(Number(meta.total) / limit) : 1);
+  const totalPages = Math.min(Math.max(1, totalPagesRaw), maxPages);
+
+  if (totalPages <= 1) {
+    return { data: firstItems, meta };
+  }
+
+  const allItems = [...firstItems];
+  for (let p = 2; p <= totalPages; p += concurrency) {
+    const batch = [];
+    for (let page = p; page < p + concurrency && page <= totalPages; page += 1) {
+      batch.push(fetcher({ ...baseParams, page, limit }));
+    }
+    const results = await Promise.allSettled(batch);
+    results.forEach((res) => {
+      if (res.status === 'fulfilled' && Array.isArray(res.value?.data)) {
+        allItems.push(...res.value.data);
+      }
+    });
+  }
+
+  return { data: allItems, meta };
 }
 
 export default function AdminDashboard({
@@ -177,6 +208,7 @@ export default function AdminDashboard({
   const [topProductsRaw, setTopProductsRaw] = useState([]);
   const [topProductsBy, setTopProductsBy] = useState('quantity');
   const [isLoadingTopProducts, setIsLoadingTopProducts] = useState(false);
+  const [reportsRefreshTick, setReportsRefreshTick] = useState(0);
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [transactions, setTransactions] = useState([]);
@@ -271,21 +303,17 @@ export default function AdminDashboard({
         ordersRes,
         payRes,
         summaryRes,
-        trendRes,
-        topRes,
         prodRes,
         catRes,
         notifRes,
       ] = await Promise.allSettled([
         storeApi.getHealth(),
         adminApi.getDashboard(),
-        adminApi.getCustomers({ page: 1, limit: 100 }),
-        adminApi.getOrders({ page: 1, limit: 100, sort: 'newest' }),
-        adminApi.getPayments({ page: 1, limit: 100 }),
+        fetchAllPages(adminApi.getCustomers, { limit: 100 }),
+        fetchAllPages(adminApi.getOrders, { limit: 100, sort: 'newest' }),
+        fetchAllPages(adminApi.getPayments, { limit: 100 }),
         adminApi.getSalesSummary(),
-        adminApi.getSalesTrend({ interval: 'month' }),
-        adminApi.getTopProducts({ limit: 25, by: topProductsBy }),
-        catalogApi.getProducts({ limit: 100 }),
+        fetchAllPages(catalogApi.getProducts, { limit: 100, available: 'all' }),
         catalogApi.getCategories(),
         adminApi.getNotifications({ unread_only: false, page: 1, limit: 20 }),
       ]);
@@ -310,12 +338,6 @@ export default function AdminDashboard({
       if (summaryRes.status === 'fulfilled' && summaryRes.value?.data) {
         setSalesSummary(summaryRes.value.data);
       }
-      if (trendRes.status === 'fulfilled' && trendRes.value?.data) {
-        setSalesTrendRaw(normalizeTrendEntries(trendRes.value.data));
-      }
-      if (topRes.status === 'fulfilled' && topRes.value?.data) {
-        setTopProductsRaw(normalizeTopProducts(topRes.value.data));
-      }
       if (prodRes.status === 'fulfilled' && Array.isArray(prodRes.value?.data)) {
         setCatalogProducts(prodRes.value.data.map(mapBackendProduct));
       }
@@ -334,28 +356,53 @@ export default function AdminDashboard({
       }
     } finally {
       setIsLoadingData(false);
+      setReportsRefreshTick((tick) => tick + 1);
     }
-  }, [topProductsBy]);
+  }, []);
 
-  const handleTopProductsByChange = async (by) => {
+  const handleTopProductsByChange = (by) => {
     setTopProductsBy(by);
-    if (!getToken()) return;
-    setIsLoadingTopProducts(true);
-    try {
-      const res = await adminApi.getTopProducts({ limit: 25, by });
-      if (res?.data) {
-        setTopProductsRaw(normalizeTopProducts(res.data));
-      }
-    } catch {
-      // Keep fallback
-    } finally {
-      setIsLoadingTopProducts(false);
-    }
   };
 
   useEffect(() => {
     loadAllAdminData();
   }, [loadAllAdminData]);
+
+  useEffect(() => {
+    if (!getToken()) return;
+    let cancelled = false;
+    setIsLoadingTopProducts(true);
+
+    const from = `${selectedYear}-01-01`;
+    const to = `${selectedYear}-12-31`;
+
+    Promise.allSettled([
+      adminApi.getSalesTrend({ from, to, interval: 'month' }),
+      adminApi.getTopProducts({
+        from,
+        to,
+        limit: 20,
+        by: topProductsBy === 'revenue' ? 'value' : 'quantity',
+      }),
+    ]).then(([trendRes, topRes]) => {
+      if (cancelled) return;
+      if (trendRes.status === 'fulfilled' && trendRes.value?.data) {
+        setSalesTrendRaw(normalizeTrendEntries(trendRes.value.data));
+      } else {
+        setSalesTrendRaw([]);
+      }
+      if (topRes.status === 'fulfilled' && topRes.value?.data) {
+        setTopProductsRaw(normalizeTopProducts(topRes.value.data));
+      } else {
+        setTopProductsRaw([]);
+      }
+      setIsLoadingTopProducts(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedYear, topProductsBy, reportsRefreshTick]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -447,19 +494,29 @@ export default function AdminDashboard({
     [transactions]
   );
 
-  const totalOmzet = Number(
-    salesSummary?.total_revenue ??
-      salesSummary?.total_sales ??
-      dashboardStats?.total_revenue ??
-      computedTotalOmzet
-  );
+  const totalOmzet =
+    orders.length > 0
+      ? computedTotalOmzet
+      : Number(
+          salesSummary?.omzet ??
+            salesSummary?.total_revenue ??
+            salesSummary?.total_sales ??
+            dashboardStats?.this_month?.omzet ??
+            dashboardStats?.total_revenue ??
+            0
+        );
 
-  const totalPaymentsReceived = Number(
-    salesSummary?.total_paid ??
-      salesSummary?.total_payments ??
-      dashboardStats?.total_paid ??
-      computedTotalPaid
-  );
+  const totalPaymentsReceived =
+    transactions.length > 0
+      ? computedTotalPaid
+      : Number(
+          salesSummary?.pemasukan_diterima ??
+            salesSummary?.total_paid ??
+            salesSummary?.total_payments ??
+            dashboardStats?.this_month?.pemasukan_diterima ??
+            dashboardStats?.total_paid ??
+            0
+        );
 
   const unpaidBalance = Math.max(0, totalOmzet - totalPaymentsReceived);
 
