@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ClipboardList,
-  Headphones,
+  Globe,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { PRODUCTS, WORKSHOP_INFO } from '../data/mockData';
+import { useLanguage } from '../context/LanguageContext';
 import CustomerOverview from './CustomerOverview';
 import CustomerMarketplace from './CustomerMarketplace';
 import OrderHistory from './OrderHistory';
@@ -22,19 +23,19 @@ import OrderSummaryDrawer from './OrderSummaryDrawer';
 import OrderTrackingPage from './OrderTrackingPage';
 import ProfilePage from './ProfilePage';
 import { authApi, getToken, ordersApi, setStoredUser } from '../services/api';
-import { mapBackendOrderToCustomerOrder } from '../utils/mappers';
+import { mapBackendOrderToCustomerOrder, normalizeStoreWaUrl } from '../utils/mappers';
 
-const CUSTOMER_NAVIGATION = [
-  { id: 'overview', label: 'Ringkasan Akun', icon: LayoutDashboard },
-  { id: 'marketplace', label: 'Marketplace Produk', icon: ShoppingBag },
-  { id: 'tracking', label: 'Pelacakan Pesanan', icon: MapPin },
-  { id: 'history', label: 'Riwayat & Repeat Order', icon: ClipboardList },
-  { id: 'profile', label: 'Pengaturan Profil', icon: Settings },
+const CUSTOMER_NAVIGATION_META = [
+  { id: 'overview', icon: LayoutDashboard },
+  { id: 'marketplace', icon: ShoppingBag },
+  { id: 'tracking', icon: MapPin },
+  { id: 'history', icon: ClipboardList },
+  { id: 'profile', icon: Settings },
 ];
 
 const getPageFromHash = () => {
   const pageId = window.location.hash.split('/')[1];
-  return CUSTOMER_NAVIGATION.some((page) => page.id === pageId) ? pageId : 'overview';
+  return CUSTOMER_NAVIGATION_META.some((page) => page.id === pageId) ? pageId : 'overview';
 };
 
 function buildProfileState(src = {}) {
@@ -60,6 +61,13 @@ export default function CustomerDashboard({
   onNavigate,
   onLogout,
 }) {
+  const { lang, setLang, t } = useLanguage();
+  const tc = t.customer;
+  const navigationItems = CUSTOMER_NAVIGATION_META.map((item) => ({
+    ...item,
+    label: tc.nav[item.id] || item.id,
+  }));
+
   const [activePage, setActivePage] = useState(getPageFromHash);
   const [notice, setNotice] = useState('');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -153,64 +161,112 @@ export default function CustomerDashboard({
 
   const activeNavIndex = Math.max(
     0,
-    CUSTOMER_NAVIGATION.findIndex((item) => item.id === activePage)
+    navigationItems.findIndex((item) => item.id === activePage)
   );
 
   const marketplaceProducts = products.length > 0 ? products : PRODUCTS;
 
   const cartItems = cart
-    .map((item) => ({
-      ...item,
-      product: marketplaceProducts.find((product) => String(product.id) === String(item.id)),
-    }))
-    .filter((item) => item.product);
+    .map((item) => {
+      const baseProduct = marketplaceProducts.find(
+        (product) => String(product.id) === String(item.id)
+      );
+      if (!baseProduct) return null;
+      const effectivePrice =
+        item.hasVariantPrice !== undefined
+          ? item.variantPrice
+          : baseProduct.price;
+      return {
+        ...item,
+        cartKey: item.cartKey || String(item.id),
+        product: {
+          ...baseProduct,
+          price: effectivePrice,
+        },
+      };
+    })
+    .filter(Boolean);
   const cartItemCount = cartItems.reduce((total, item) => total + item.quantity, 0);
 
-  const addToCart = (product) => {
+  const addToCart = (product, options = {}) => {
     if (product?.is_available === false) {
-      showNotice('Produk sedang tidak tersedia.');
+      showNotice(tc.notices.unavailable);
       return;
     }
+    const chosenVariant = options?.variant || null;
+    const variantLabel = chosenVariant?.label || null;
+    const hasVariantPrice = chosenVariant !== null;
+    const variantPrice = hasVariantPrice ? chosenVariant.price : product.price;
+    const selectedColor = options?.color || null;
+    const addQty = Math.max(1, Number(options?.quantity) || 1);
+    const cartKey = `${product.id}__${variantLabel || ''}__${selectedColor || ''}`;
+
     setCart((items) => {
-      const existingItem = items.find((item) => String(item.id) === String(product.id));
+      const existingItem = items.find((item) => (item.cartKey || String(item.id)) === cartKey);
       if (existingItem) {
         return items.map((item) =>
-          String(item.id) === String(product.id)
-            ? { ...item, quantity: item.quantity + 1 }
+          (item.cartKey || String(item.id)) === cartKey
+            ? { ...item, quantity: item.quantity + addQty }
             : item
         );
       }
-      return [...items, { id: product.id, quantity: 1, customer_notes: '' }];
+      return [
+        ...items,
+        {
+          cartKey,
+          id: product.id,
+          quantity: addQty,
+          variantLabel,
+          hasVariantPrice,
+          variantPrice,
+          selectedColor,
+          customer_notes: '',
+        },
+      ];
     });
-    showNotice(`${product.title} ditambahkan ke ringkasan pesanan.`);
+
+    const detailParts = [variantLabel, selectedColor].filter(Boolean);
+    const displayName =
+      detailParts.length > 0 ? `${product.title} (${detailParts.join(' · ')})` : product.title;
+    showNotice(tc.notices.addedToCart(displayName));
   };
 
-  const updateCartQuantity = (productId, quantity) => {
+  const updateCartQuantity = (cartKey, quantity) => {
     setCart((items) =>
       items.map((item) =>
-        String(item.id) === String(productId)
+        (item.cartKey || String(item.id)) === String(cartKey)
           ? { ...item, quantity: Math.max(1, quantity) }
           : item
       )
     );
   };
 
-  const updateCartItemNotes = (productId, customer_notes) => {
+  const updateCartItemNotes = (cartKey, customer_notes) => {
     setCart((items) =>
       items.map((item) =>
-        String(item.id) === String(productId) ? { ...item, customer_notes } : item
+        (item.cartKey || String(item.id)) === String(cartKey) ? { ...item, customer_notes } : item
       )
     );
   };
 
-  const removeCartItem = (productId) => {
-    setCart((items) => items.filter((item) => String(item.id) !== String(productId)));
+  const removeCartItem = (cartKey) => {
+    setCart((items) =>
+      items.filter((item) => (item.cartKey || String(item.id)) !== String(cartKey))
+    );
   };
 
-  const handleCreateOrder = async (payload) => {
+  const handleCreateOrder = async (payload, directWaInfo = null) => {
+    if (directWaInfo?.waUrl) {
+      window.open(directWaInfo.waUrl, '_blank', 'noopener,noreferrer');
+      setCart([]);
+      setIsOrderSummaryOpen(false);
+      showNotice(tc.notices.orderCreated(''));
+      return;
+    }
+
     const res = await ordersApi.createOrder(payload);
     const createdOrder = res?.data?.order;
-    const waUrl = res?.data?.wa_url;
+    const waUrl = normalizeStoreWaUrl(res?.data?.wa_url);
 
     if (waUrl) {
       window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -226,9 +282,7 @@ export default function CustomerDashboard({
       setSelectedTrackingOrderId(createdOrder.order_code || String(createdOrder.id));
     }
     navigateToPage('tracking');
-    showNotice(
-      `Pesanan ${createdOrder?.order_code || ''} berhasil disimpan dan diarahkan ke WhatsApp.`
-    );
+    showNotice(tc.notices.orderCreated(createdOrder?.order_code));
   };
 
   const handleRepeatOrder = async (order) => {
@@ -236,7 +290,7 @@ export default function CustomerDashboard({
     try {
       const res = await ordersApi.repeatOrder(order.backendId);
       const repeatedOrder = res?.data?.order;
-      const waUrl = res?.data?.wa_url;
+      const waUrl = normalizeStoreWaUrl(res?.data?.wa_url);
 
       if (waUrl) {
         window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -249,11 +303,9 @@ export default function CustomerDashboard({
       if (repeatedOrder) {
         setSelectedTrackingOrderId(repeatedOrder.order_code || String(repeatedOrder.id));
       }
-      showNotice(
-        `Repeat order ${repeatedOrder?.order_code || ''} berhasil dibuat & siap dikonfirmasi via WhatsApp.`
-      );
+      showNotice(tc.notices.repeatCreated(repeatedOrder?.order_code));
     } catch (err) {
-      showNotice(err.message || 'Gagal membuat repeat order.');
+      showNotice(err.message || tc.notices.repeatFailed);
     }
   };
 
@@ -273,7 +325,7 @@ export default function CustomerDashboard({
     setProfile(buildProfileState(updatedUser));
     setStoredUser(updatedUser);
     onProfileUpdated?.(updatedUser);
-    showNotice('Perubahan profil berhasil disimpan ke server.');
+    showNotice(tc.notices.profileSaved);
   };
 
   const handleAvatarUpdated = (updatedUser) => {
@@ -350,18 +402,20 @@ export default function CustomerDashboard({
   const waNumber = storeInfo?.whatsappNumber || WORKSHOP_INFO.whatsappNumber;
 
   return (
-    <div className="customer-dashboard min-h-screen bg-[#f6f8fb] font-sans text-slate-800">
+    <div className="customer-dashboard min-h-screen lg:h-screen lg:overflow-hidden bg-[#f2f5fa] font-sans text-slate-800">
       <aside
-        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-navy-700 bg-navy-900 py-5 text-white transition-all duration-300 lg:flex ${
-          isSidebarOpen ? 'w-64 px-4' : 'w-20 px-3'
+        className={`fixed bottom-3 left-3 top-3 z-30 hidden flex-col rounded-[26px] border border-navy-700/80 bg-navy-900 py-5 text-white shadow-[0_14px_38px_rgba(7,21,39,0.2)] transition-all duration-300 min-[660px]:flex ${
+          isSidebarOpen
+            ? 'w-52 px-3 xl:w-64 xl:px-4'
+            : 'w-[72px] px-2.5 xl:w-20 xl:px-3'
         }`}
       >
         <button
           type="button"
           onClick={() => setIsSidebarOpen((open) => !open)}
-          aria-label={isSidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
-          title={isSidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
-          className="absolute -right-3 top-6 z-40 flex h-6 w-6 items-center justify-center rounded-full border border-gold-400 bg-gold-400 text-navy-900 shadow-sm transition hover:bg-gold-300"
+          aria-label={isSidebarOpen ? tc.closeSidebar : tc.openSidebar}
+          title={isSidebarOpen ? tc.closeSidebar : tc.openSidebar}
+          className="absolute -right-3 top-7 z-40 flex h-6 w-6 items-center justify-center rounded-full border border-gold-400 bg-gold-400 text-navy-900 shadow-md transition hover:scale-105 hover:bg-gold-300"
         >
           {isSidebarOpen ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         </button>
@@ -369,43 +423,46 @@ export default function CustomerDashboard({
         <button
           type="button"
           onClick={() => onNavigate?.('landing')}
-          className={`mb-8 flex items-center gap-3 text-left ${isSidebarOpen ? 'px-2' : 'justify-center px-0'}`}
+          className={`group mb-7 flex items-center gap-2.5 text-left xl:mb-8 xl:gap-3 ${isSidebarOpen ? 'px-1' : 'justify-center px-0'}`}
         >
-          <img
-            src="/logo.jpg"
-            alt="Marching Pose"
-            className="h-10 w-10 shrink-0 rounded-xl border-2 border-gold-400 object-cover"
-          />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-0.5 shadow-sm ring-2 ring-amber-400/70 transition-transform group-hover:scale-105 xl:h-10 xl:w-10">
+            <img
+              src="/logo.jpg"
+              alt="Marching Pose Logo"
+              className="h-full w-full rounded-full object-cover"
+            />
+          </span>
           {isSidebarOpen && (
             <span className="min-w-0">
-              <strong className="block truncate text-sm font-extrabold text-white">Marching Pose</strong>
-              <small className="block text-[10px] font-bold uppercase leading-tight tracking-wider text-gold-300">
-                Drumband &amp; Kostum
-                <span className="block">Yogyakarta</span>
+              <strong className="block truncate text-xs font-extrabold uppercase leading-tight tracking-wide text-white xl:text-sm">
+                Marching Pose
+              </strong>
+              <small className="mt-0.5 block truncate text-[8px] font-bold uppercase tracking-[0.12em] text-amber-300 xl:text-[9px] xl:tracking-[0.14em]">
+                All About Marching
               </small>
             </span>
           )}
         </button>
 
         {isSidebarOpen && (
-          <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
-            Menu pelanggan
+          <p className="mb-2.5 px-3.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+            {tc.menuHeading}
           </p>
         )}
         <nav className="relative flex flex-col gap-1.5">
           <span
             aria-hidden="true"
             style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
-            className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-full bg-[#996515] shadow-md shadow-black/15 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           />
-          {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon }) => (
+          {navigationItems.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               title={!isSidebarOpen ? label : undefined}
               onClick={() => navigateToPage(id)}
-              className={`relative z-10 flex h-10 w-full items-center rounded-xl text-left text-xs font-bold transition-colors duration-200 ${
-                isSidebarOpen ? 'gap-2.5 px-3' : 'justify-center px-0'
+              className={`relative z-10 flex h-10 w-full items-center rounded-full text-left text-xs font-bold transition-colors duration-200 ${
+                isSidebarOpen ? 'gap-2.5 px-3.5' : 'justify-center px-0'
               } ${
                 activePage === id
                   ? 'text-white'
@@ -425,7 +482,7 @@ export default function CustomerDashboard({
             }`}
           >
             <div
-              title={!isSidebarOpen ? `${profile.name} (Pelanggan)` : undefined}
+              title={!isSidebarOpen ? `${profile.name} (${tc.customerFallback})` : undefined}
               className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold-400 text-sm font-extrabold text-navy-900"
             >
               {profile.avatar_url ? (
@@ -442,7 +499,7 @@ export default function CustomerDashboard({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-extrabold text-white">{profile.name}</p>
                 <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">
-                  {profile.institution_name || 'Pelanggan'}
+                  {profile.institution_name || tc.customerFallback}
                 </p>
               </div>
             )}
@@ -450,8 +507,8 @@ export default function CustomerDashboard({
               <button
                 type="button"
                 onClick={() => setShowLogoutConfirm(true)}
-                aria-label="Keluar Akun"
-                title="Keluar Akun"
+                aria-label={tc.logoutAria}
+                title={tc.logoutAria}
                 className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-300"
               >
                 <LogOut className="h-4 w-4" />
@@ -463,13 +520,13 @@ export default function CustomerDashboard({
 
       {isMobileSidebarOpen && (
         <div
-          className="fixed inset-0 z-40 flex bg-slate-950/50 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 flex bg-slate-950/50 backdrop-blur-xs min-[660px]:hidden"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setIsMobileSidebarOpen(false);
           }}
         >
-          <aside className="flex h-full w-64 flex-col border-r border-navy-700 bg-navy-900 px-4 py-5 text-white shadow-2xl">
+          <aside className="m-2.5 flex h-[calc(100%-1.25rem)] w-64 flex-col rounded-[26px] border border-navy-700/80 bg-navy-900 px-4 py-5 text-white shadow-2xl">
             <div className="mb-6 flex items-center justify-between px-1">
               <button
                 type="button"
@@ -477,41 +534,44 @@ export default function CustomerDashboard({
                   setIsMobileSidebarOpen(false);
                   onNavigate?.('landing');
                 }}
-                className="flex items-center gap-2.5 text-left"
+                className="group flex items-center gap-2.5 text-left"
               >
-                <img
-                  src="/logo.jpg"
-                  alt="Marching Pose"
-                  className="h-9 w-9 rounded-xl border-2 border-gold-400 object-cover"
-                />
-                <span>
-                  <strong className="block text-sm font-extrabold text-white">Marching Pose</strong>
-                  <small className="block text-[9px] font-bold uppercase leading-tight tracking-wider text-gold-300">
-                    Drumband &amp; Kostum
-                    <span className="block">Yogyakarta</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-0.5 shadow-sm ring-2 ring-amber-400/70">
+                  <img
+                    src="/logo.jpg"
+                    alt="Marching Pose Logo"
+                    className="h-full w-full rounded-full object-cover"
+                  />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-sm font-extrabold uppercase leading-tight tracking-wide text-white">
+                    Marching Pose
+                  </strong>
+                  <small className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.14em] text-amber-300">
+                    All About Marching
                   </small>
                 </span>
               </button>
               <button
                 type="button"
-                aria-label="Tutup menu"
+                aria-label={tc.closeMenu}
                 onClick={() => setIsMobileSidebarOpen(false)}
-                className="rounded-lg p-1.5 text-slate-300 hover:bg-navy-800 hover:text-white"
+                className="rounded-full p-1.5 text-slate-300 hover:bg-navy-800 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
-              Menu pelanggan
+            <p className="mb-2.5 px-3.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+              {tc.menuHeading}
             </p>
             <nav className="relative flex flex-col gap-1.5">
               <span
                 aria-hidden="true"
                 style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
-                className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-full bg-[#996515] shadow-md shadow-black/15 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               />
-              {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon }) => (
+              {navigationItems.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
@@ -519,7 +579,7 @@ export default function CustomerDashboard({
                     navigateToPage(id);
                     setIsMobileSidebarOpen(false);
                   }}
-                  className={`relative z-10 flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-bold transition-colors duration-200 ${
+                  className={`relative z-10 flex h-10 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-xs font-bold transition-colors duration-200 ${
                     activePage === id
                       ? 'text-white'
                       : 'text-slate-200 hover:bg-navy-800/70 hover:text-white'
@@ -547,7 +607,7 @@ export default function CustomerDashboard({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-extrabold text-white">{profile.name}</p>
                   <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">
-                    {profile.institution_name || 'Pelanggan'}
+                    {profile.institution_name || tc.customerFallback}
                   </p>
                 </div>
                 {onLogout && (
@@ -557,8 +617,8 @@ export default function CustomerDashboard({
                       setIsMobileSidebarOpen(false);
                       setShowLogoutConfirm(true);
                     }}
-                    aria-label="Keluar Akun"
-                    title="Keluar Akun"
+                    aria-label={tc.logoutAria}
+                    title={tc.logoutAria}
                     className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-300"
                   >
                     <LogOut className="h-4 w-4" />
@@ -570,43 +630,81 @@ export default function CustomerDashboard({
         </div>
       )}
 
-      <div className={`transition-all duration-300 ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-20'}`}>
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-7">
-          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIsMobileSidebarOpen(true)}
-                aria-label="Buka menu sidebar"
-                className="inline-flex rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-navy-900 lg:hidden"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-              <img src="/logo.jpg" alt="" className="h-8 w-8 rounded-lg object-cover lg:hidden" />
-              <div>
-                <p className="text-[10px] font-semibold text-slate-400">
-                  Portal Pelanggan / {profile.institution_name || 'Akun Pelanggan'}
-                </p>
-                <h1 className="truncate text-sm font-extrabold text-navy-900 sm:text-base">
-                  Selamat Datang, {profile.name}
-                </h1>
+      <div
+        className={`pt-3 transition-all duration-300 lg:flex lg:h-full lg:flex-col lg:overflow-hidden ${
+          isSidebarOpen
+            ? 'min-[660px]:pl-[14rem] xl:pl-[17.5rem]'
+            : 'min-[660px]:pl-[5.5rem] xl:pl-[6.5rem]'
+        }`}
+      >
+        <div className="w-full px-3 sm:px-5 xl:px-6 lg:flex lg:flex-1 lg:min-h-0 lg:flex-col lg:overflow-hidden">
+          <header className="shrink-0 sticky top-3 lg:static z-20 rounded-2xl border border-slate-200/80 bg-white/95 px-3.5 py-2.5 shadow-sm shadow-slate-200/60 backdrop-blur-md sm:px-5 sm:py-3">
+            <div className="flex items-center justify-between gap-2.5 sm:gap-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSidebarOpen(true)}
+                  aria-label={tc.openSidebarMenu}
+                  className="inline-flex rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-navy-900 min-[660px]:hidden"
+                >
+                  <Menu className="h-4 w-4" />
+                </button>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-0.5 shadow-xs ring-2 ring-amber-400/70 min-[660px]:hidden">
+                  <img src="/logo.jpg" alt="Marching Pose Logo" className="h-full w-full rounded-full object-cover" />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="truncate text-sm font-extrabold text-navy-900 sm:text-base">
+                    {activePage === 'overview'
+                      ? tc.welcomeGreeting(profile.name)
+                      : navigationItems.find((item) => item.id === activePage)?.label ||
+                        tc.portalFallback}
+                  </h1>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => navigateToPage('history')}
-                className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-bold text-navy-800 transition hover:bg-slate-100 sm:flex"
-              >
-                <PackageCheck className="h-3.5 w-3.5 text-navy-700" />
-                {orderSummary?.total_orders ?? orders.length} Pesanan
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <div
+                  className="inline-flex h-9 items-center rounded-full border border-slate-200 bg-slate-50 px-1 shadow-2xs"
+                  role="group"
+                  aria-label="Language switcher"
+                >
+                  <Globe className="ml-1 mr-1 hidden h-3.5 w-3.5 text-amber-600 lg:block" />
+                  <button
+                    type="button"
+                    onClick={() => setLang('id')}
+                    className={`inline-flex h-7 items-center justify-center rounded-full px-2.5 text-[10px] font-bold transition-all ${
+                      lang === 'id'
+                        ? 'bg-[#071527] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    ID
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`inline-flex h-7 items-center justify-center rounded-full px-2.5 text-[10px] font-bold transition-all ${
+                      lang === 'en'
+                        ? 'bg-[#071527] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('history')}
+                  className="hidden h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold text-navy-800 transition hover:bg-slate-100 min-[900px]:inline-flex"
+                >
+                  <PackageCheck className="h-4 w-4 text-navy-700" />
+                  {tc.ordersCountLabel(orderSummary?.total_orders ?? orders.length)}
+                </button>
               <button
                 type="button"
                 onClick={() => setIsOrderSummaryOpen(true)}
-                aria-label="Ringkasan Pesanan"
-                title="Ringkasan Pesanan"
-                className="relative rounded-lg border border-gold-200 bg-gold-50 p-2 text-[#996515] transition hover:bg-gold-100"
+                aria-label={tc.orderSummaryTitle}
+                title={tc.orderSummaryTitle}
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gold-200 bg-gold-50 text-[#996515] transition hover:bg-gold-100"
               >
                 <ShoppingCart className="h-4 w-4" />
                 {cartItemCount > 0 && (
@@ -618,34 +716,50 @@ export default function CustomerDashboard({
               <a
                 href={`https://wa.me/${waNumber}`}
                 target="_blank"
-                rel="noreferrer"
-                aria-label="Butuh bantuan? Hubungi via WhatsApp"
-                title="Butuh bantuan? Hubungi via WhatsApp"
-                className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-emerald-700 transition hover:bg-emerald-100"
+                rel="noopener noreferrer"
+                aria-label={tc.waAria}
+                title={tc.waTooltip(WORKSHOP_INFO.phone)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition hover:bg-emerald-100 hover:text-emerald-700"
               >
-                <Headphones className="h-4 w-4" />
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                >
+                  <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.49 0 .14 5.35.14 11.92c0 2.1.55 4.15 1.59 5.96L0 24l6.29-1.65a11.88 11.88 0 0 0 5.77 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.47-8.42ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.04-1.38l-.36-.21-3.73.98 1-3.64-.24-.37a9.86 9.86 0 0 1-1.52-5.26c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.44 9.88-9.9 9.88Zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.48-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35Z" />
+                </svg>
               </a>
             </div>
-          </div>
-        </header>
+            </div>
+          </header>
 
-        <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2 lg:hidden">
-          {CUSTOMER_NAVIGATION.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => navigateToPage(id)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[10px] font-bold ${
-                activePage === id ? 'bg-navy-900 text-white' : 'text-slate-500 hover:bg-slate-100'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-            </button>
-          ))}
-        </nav>
+          <nav className="shrink-0 mt-3 flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-2xs min-[660px]:hidden">
+            {navigationItems.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => navigateToPage(id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[10px] font-bold transition ${
+                  activePage === id ? 'bg-navy-900 text-white shadow-xs' : 'text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </nav>
 
-        <main className="mx-auto max-w-[1440px] p-4 sm:p-7">{renderPage()}</main>
+          <main
+            className={
+              activePage === 'overview'
+                ? 'flex flex-1 min-h-0 flex-col py-3.5 sm:py-4 lg:overflow-hidden'
+                : 'flex-1 min-h-0 py-4 sm:py-5 lg:overflow-y-auto lg:pr-1'
+            }
+          >
+            {renderPage()}
+          </main>
+        </div>
       </div>
 
       <OrderSummaryDrawer
@@ -666,25 +780,28 @@ export default function CustomerDashboard({
           role="dialog"
           aria-modal="true"
           aria-labelledby="logout-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowLogoutConfirm(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+          <div className="w-full max-w-sm rounded-3xl border border-navy-700/80 bg-navy-900 p-6 text-white shadow-2xl">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-amber-400/30 bg-[#996515]/25 text-amber-300">
               <LogOut className="h-5 w-5" />
             </div>
-            <h2 id="logout-confirm-title" className="text-base font-extrabold text-slate-900">
-              Yakin ingin keluar?
+            <h2 id="logout-confirm-title" className="text-base font-extrabold text-white">
+              {tc.logoutModal.title}
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-              Anda akan keluar dari Portal Pelanggan dan diarahkan ke halaman Login / Register.
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+              {tc.logoutModal.desc}
             </p>
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowLogoutConfirm(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10 hover:text-white"
               >
-                Batal
+                {tc.logoutModal.cancel}
               </button>
               <button
                 type="button"
@@ -692,9 +809,9 @@ export default function CustomerDashboard({
                   setShowLogoutConfirm(false);
                   onLogout();
                 }}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-rose-700"
+                className="rounded-full bg-[#996515] px-5 py-2 text-xs font-extrabold text-white shadow-md shadow-black/20 transition hover:bg-[#b57a1d]"
               >
-                Ya, Keluar
+                {tc.logoutModal.confirm}
               </button>
             </div>
           </div>

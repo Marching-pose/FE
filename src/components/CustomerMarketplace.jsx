@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  Minus,
   Music2,
   Package,
   Plus,
@@ -9,15 +11,17 @@ import {
   Shirt,
   ShoppingBag,
   X,
+  ZoomIn,
 } from 'lucide-react';
-import { PRODUCTS } from '../data/mockData';
+import { CATALOG_CATEGORIES, PRODUCTS } from '../data/mockData';
+import { localizeProduct } from '../data/translations';
+import { useLanguage } from '../context/LanguageContext';
 import { resolveProductFallbackImage } from '../utils/mappers';
+import ImageLightbox from './ImageLightbox';
 
 const DEFAULT_CATEGORIES = [
-  { slug: 'all', name: 'Semua Produk' },
-  { slug: 'seragam-drumband', name: 'Seragam Drumband' },
-  { slug: 'alat-musik-drumband', name: 'Alat Musik Drumband' },
-  { slug: 'aksesoris', name: 'Aksesoris' },
+  { slug: 'all', name: 'Semua Produk', shortName: 'Semua Produk' },
+  ...CATALOG_CATEGORIES,
 ];
 
 const formatRupiah = (amount) =>
@@ -32,16 +36,46 @@ export default function CustomerMarketplace({
   categories = [],
   onAddToCart,
 }) {
+  const { lang, t } = useLanguage();
+  const tm = t.customer.marketplace;
+  const catTranslations = t.catalog?.categories || {};
+
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [selectedColor, setSelectedColor] = useState('');
+  const [modalQty, setModalQty] = useState(1);
+  const [isImageZoomOpen, setIsImageZoomOpen] = useState(false);
+
+  const openProductModal = (product) => {
+    setSelectedProduct(product);
+    setSelectedVariantIdx(0);
+    setSelectedColor(Array.isArray(product?.colors) && product.colors.length > 0 ? product.colors[0] : '');
+    setModalQty(1);
+    setIsImageZoomOpen(false);
+  };
+
+  const localizedProducts = useMemo(
+    () => products.map((product) => localizeProduct(product, lang)),
+    [products, lang]
+  );
 
   const categoryTabs = useMemo(() => {
-    if (Array.isArray(categories) && categories.length > 0) {
-      return [{ slug: 'all', name: 'Semua Produk' }, ...categories];
-    }
-    return DEFAULT_CATEGORIES;
-  }, [categories]);
+    const baseCats =
+      Array.isArray(categories) && categories.length > 0 ? categories : CATALOG_CATEGORIES;
+    return [
+      { slug: 'all', name: tm.allProducts, shortName: tm.allProducts },
+      ...baseCats.map((cat) => {
+        const tr = catTranslations[cat.slug];
+        return {
+          ...cat,
+          name: tr?.name || cat.name,
+          shortName: tr?.shortName || cat.shortName || tr?.name || cat.name,
+        };
+      }),
+    ];
+  }, [categories, tm.allProducts, catTranslations]);
 
   const getCategoryIcon = (slug = '') => {
     if (slug === 'all') return ShoppingBag;
@@ -52,7 +86,7 @@ export default function CustomerMarketplace({
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return products.filter((product) => {
+    return localizedProducts.filter((product) => {
       const matchesCategory =
         selectedCategory === 'all' ||
         product.categorySlug === selectedCategory ||
@@ -71,36 +105,72 @@ export default function CustomerMarketplace({
         .toLowerCase();
       return matchesCategory && searchableText.includes(query);
     });
-  }, [selectedCategory, search, products]);
+  }, [selectedCategory, search, localizedProducts]);
 
-  const addToCart = (product) => {
-    if (onAddToCart) onAddToCart(product);
+  const activeModalProduct = useMemo(() => {
+    if (!selectedProduct) return null;
+    return (
+      localizedProducts.find((p) => String(p.id) === String(selectedProduct.id)) ||
+      localizeProduct(selectedProduct, lang)
+    );
+  }, [selectedProduct, localizedProducts, lang]);
+
+  const addToCart = (product, options = {}) => {
+    if (onAddToCart) onAddToCart(product, options);
   };
+
+  const handleCardAddClick = (product) => {
+    const hasChoices =
+      (Array.isArray(product.variants) && product.variants.length > 1) ||
+      (Array.isArray(product.colors) && product.colors.length > 0);
+    if (hasChoices) {
+      openProductModal(product);
+      return;
+    }
+    const defaultVariant = Array.isArray(product.variants) && product.variants.length === 1
+      ? product.variants[0]
+      : null;
+    addToCart(product, {
+      variant: defaultVariant,
+      color: null,
+      quantity: 1,
+    });
+  };
+
+  const activeVariants = Array.isArray(activeModalProduct?.variants)
+    ? activeModalProduct.variants
+    : [];
+  const activeVariant =
+    activeVariants[selectedVariantIdx] || activeVariants[0] || null;
+  const activeUnitPrice = activeVariant
+    ? activeVariant.price
+    : activeModalProduct?.price ?? null;
+  const activeColors = Array.isArray(activeModalProduct?.colors)
+    ? activeModalProduct.colors
+    : [];
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div>
-          <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-700">
-            Portal Pelanggan / Marketplace Produk
-          </p>
-          <h2 className="mt-1 text-lg font-black text-navy-900 sm:text-xl">
-            Katalog Pemesanan Marching Pose
+          <span className="inline-block rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+            {tm.eyebrow}
+          </span>
+          <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
+            {tm.title}
           </h2>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-            Pilih seragam pasukan, kostum mayoret, peralatan drumband, atau aksesoris. Tambahkan ke
-            ringkasan pesanan untuk mengisi alamat pengiriman, skema pembayaran (DP 50% / Pelunasan),
-            dan membuat pesan WhatsApp otomatis ke owner.
+          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
+            {tm.subtitle}
           </p>
         </div>
 
-        <label className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-          <Search className="h-4 w-4 text-slate-400" />
+        <label className="mt-4 flex items-center gap-2 rounded-xl border border-[#996515]/35 bg-white px-3.5 py-2.5 shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/60 hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] focus-within:-translate-y-0.5 focus-within:border-[#996515] focus-within:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus-within:ring-2 focus-within:ring-[#996515]/20">
+          <Search className="h-4 w-4 text-[#996515]/75" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari nama produk, kategori, material, atau ukuran..."
-            className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
+            placeholder={tm.searchPlaceholder}
+            className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
           />
         </label>
 
@@ -119,7 +189,7 @@ export default function CustomerMarketplace({
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                {cat.name}
+                {cat.shortName || cat.name}
                 {cat.slug === 'all' && <span className="opacity-70">({products.length})</span>}
               </button>
             );
@@ -129,25 +199,29 @@ export default function CustomerMarketplace({
 
       <section>
         <div className="mb-3">
-          <h3 className="text-sm font-extrabold text-navy-900">Daftar Produk Tersedia</h3>
+          <h3 className="text-sm font-extrabold text-navy-900">{tm.availableListTitle}</h3>
           <p className="mt-0.5 text-[10px] text-slate-500">
-            Menampilkan {visibleProducts.length} dari {products.length} produk
+            {tm.showingCount(visibleProducts.length, products.length)}
           </p>
         </div>
 
         {visibleProducts.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 min-[1060px]:grid-cols-3 2xl:grid-cols-4">
             {visibleProducts.map((product) => {
               const hasPrice = product.price !== null && product.price !== undefined;
               const isAvailable = product.is_available !== false;
+              const variantCount = Array.isArray(product.variants) ? product.variants.length : 0;
+              const hasMultipleVariants = variantCount > 1;
+              const hasChoices =
+                hasMultipleVariants || (Array.isArray(product.colors) && product.colors.length > 0);
               return (
                 <article
                   key={product.id}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                  className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#996515]/70 hover:shadow-[0_12px_28px_-8px_rgba(153,101,21,0.22)]"
                 >
                   <button
                     type="button"
-                    onClick={() => setSelectedProduct(product)}
+                    onClick={() => openProductModal(product)}
                     className="group relative block h-44 w-full overflow-hidden bg-slate-100 text-left"
                   >
                     <img
@@ -157,17 +231,22 @@ export default function CustomerMarketplace({
                         e.currentTarget.onerror = null;
                         e.currentTarget.src = resolveProductFallbackImage(product.title, product.category);
                       }}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      className={`h-full w-full ${product.imageClass || 'object-cover object-center'} transition duration-300 group-hover:scale-105`}
                     />
                     <span className="absolute left-3 top-3 rounded-md bg-white/95 px-2 py-1 text-[8px] font-extrabold uppercase tracking-wide text-navy-900">
                       {product.categoryName || product.categoryLabel}
                     </span>
                     <span className="absolute bottom-3 left-3 rounded-md bg-navy-900/90 px-2 py-1 text-[8px] font-bold text-white">
-                      {product.default_material || product.tagSecondary}
+                      {product.tagSecondary || product.default_material}
                     </span>
+                    {hasMultipleVariants && isAvailable && (
+                      <span className="absolute bottom-3 right-3 rounded-md border border-white/15 bg-black/60 px-2 py-1 text-[8px] font-bold text-amber-300 backdrop-blur-sm shadow-xs">
+                        {tm.variantsCount(variantCount)}
+                      </span>
+                    )}
                     {!isAvailable && (
                       <span className="absolute right-3 top-3 rounded-md bg-rose-600 px-2 py-1 text-[8px] font-extrabold uppercase text-white">
-                        Tidak Tersedia
+                        {tm.unavailableBadge}
                       </span>
                     )}
                   </button>
@@ -181,7 +260,11 @@ export default function CustomerMarketplace({
                     <div className="mt-3 flex items-end justify-between gap-2">
                       <div>
                         <p className="text-[8px] font-bold uppercase tracking-wider text-slate-400">
-                          {hasPrice ? 'Estimasi Harga' : 'Kesepakatan Harga'}
+                          {hasPrice
+                            ? hasMultipleVariants
+                              ? tm.startingFromLabel
+                              : tm.estPriceLabel
+                            : tm.priceAgreementLabel}
                         </p>
                         {hasPrice ? (
                           <>
@@ -192,25 +275,30 @@ export default function CustomerMarketplace({
                           </>
                         ) : (
                           <p className="mt-0.5 text-xs font-extrabold text-amber-800">
-                            Harga Negosiasi
+                            {tm.negotiable}
                           </p>
                         )}
                       </div>
                       <button
                         type="button"
                         disabled={!isAvailable}
-                        onClick={() => addToCart(product)}
+                        onClick={() => handleCardAddClick(product)}
                         className="inline-flex items-center gap-1 rounded-lg bg-navy-900 px-2.5 py-2 text-[9px] font-bold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:bg-slate-300"
                       >
-                        <Plus className="h-3 w-3" /> {isAvailable ? 'Tambahkan' : 'Habis'}
+                        <Plus className="h-3 w-3" />{' '}
+                        {!isAvailable
+                          ? tm.outOfStockBtn
+                          : hasChoices
+                            ? tm.addBtn
+                            : tm.addBtn}
                       </button>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setSelectedProduct(product)}
+                      onClick={() => openProductModal(product)}
                       className="mt-2 inline-flex items-center gap-1 text-[9px] font-bold text-gold-700 hover:text-gold-800"
                     >
-                      Lihat spesifikasi <ArrowRight className="h-3 w-3" />
+                      {tm.viewSpecs} <ArrowRight className="h-3 w-3" />
                     </button>
                   </div>
                 </article>
@@ -220,17 +308,17 @@ export default function CustomerMarketplace({
         ) : (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
             <Package className="mx-auto h-7 w-7 text-slate-300" />
-            <p className="mt-2 text-xs font-bold text-slate-600">Produk tidak ditemukan</p>
+            <p className="mt-2 text-xs font-bold text-slate-600">{tm.emptyTitle}</p>
             <p className="mt-1 text-[10px] text-slate-400">
-              Coba kata kunci atau kategori yang berbeda.
+              {tm.emptyDesc}
             </p>
           </div>
         )}
       </section>
 
-      {selectedProduct && (
+      {activeModalProduct && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setSelectedProduct(null);
@@ -240,62 +328,159 @@ export default function CustomerMarketplace({
             role="dialog"
             aria-modal="true"
             aria-labelledby="marketplace-product-title"
-            className="my-4 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl"
           >
-            <div className="relative h-52 bg-slate-100 sm:h-64">
-              <img
-                src={selectedProduct.image}
-                alt={selectedProduct.title}
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = resolveProductFallbackImage(
-                    selectedProduct.title,
-                    selectedProduct.category
-                  );
-                }}
-                className="h-full w-full object-cover"
-              />
+            <div className="group relative h-52 shrink-0 overflow-hidden bg-slate-100 sm:h-64">
               <button
                 type="button"
-                aria-label="Tutup detail produk"
+                onClick={() => setIsImageZoomOpen(true)}
+                aria-label={lang === 'en' ? 'Zoom product photo' : 'Perbesar foto produk'}
+                className="block h-full w-full cursor-zoom-in text-left"
+              >
+                <img
+                  src={activeModalProduct.image}
+                  alt={activeModalProduct.title}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = resolveProductFallbackImage(
+                      activeModalProduct.title,
+                      activeModalProduct.category
+                    );
+                  }}
+                  className={`h-full w-full ${activeModalProduct.imageClass || 'object-cover object-center'} transition duration-300 group-hover:scale-[1.03]`}
+                />
+                <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/70 px-3 py-1.5 text-[10px] font-bold text-white backdrop-blur-sm transition group-hover:bg-slate-950/90">
+                  <ZoomIn className="h-3.5 w-3.5 text-amber-300" />
+                  {lang === 'en' ? 'Zoom photo' : 'Perbesar foto'}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={tm.modalCloseAria}
                 onClick={() => setSelectedProduct(null)}
-                className="absolute right-3 top-3 rounded-full bg-white/90 p-2 text-slate-700 hover:bg-white"
+                className="absolute right-3.5 top-3.5 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-md transition hover:bg-white hover:text-navy-900"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-4 p-4 sm:p-6">
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
               <div>
                 <p className="text-[9px] font-extrabold uppercase tracking-wider text-gold-700">
-                  {selectedProduct.categoryName || selectedProduct.categoryLabel}
+                  {activeModalProduct.categoryName || activeModalProduct.categoryLabel}
                 </p>
                 <h3 id="marketplace-product-title" className="mt-1 text-base font-black text-navy-900">
-                  {selectedProduct.title}
+                  {activeModalProduct.title}
                 </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-500">{selectedProduct.desc}</p>
-                <div className="mt-3">
-                  {selectedProduct.price !== null && selectedProduct.price !== undefined ? (
-                    <p className="text-sm font-black text-navy-900">
-                      {formatRupiah(selectedProduct.price)}
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">{activeModalProduct.desc}</p>
+                <div className="mt-3 flex flex-wrap items-baseline gap-2">
+                  {activeUnitPrice !== null && activeUnitPrice !== undefined ? (
+                    <p className="text-base font-black text-navy-900">
+                      {formatRupiah(activeUnitPrice)}
                       <span className="ml-1 text-[10px] font-semibold text-slate-400">
-                        /{selectedProduct.priceUnit}
+                        /{activeModalProduct.priceUnit}
                       </span>
                     </p>
                   ) : (
-                    <span className="inline-block rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-800 border border-amber-200">
-                      Harga Negosiasi (Diskusi dengan Owner via WhatsApp)
+                    <span className="inline-block rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-800">
+                      {activeVariant?.note || tm.modalNegotiable}
+                    </span>
+                  )}
+                  {activeVariant?.label && activeVariants.length > 1 && (
+                    <span className="rounded-full bg-navy-900/5 px-2.5 py-0.5 text-[10px] font-bold text-navy-900">
+                      {activeVariant.label}
                     </span>
                   )}
                 </div>
               </div>
 
-              {selectedProduct.details?.specs?.length > 0 && (
+              {activeVariants.length > 1 && (
                 <div>
                   <h4 className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                    Spesifikasi &amp; Keterangan
+                    {tm.variantsTitle}
+                  </h4>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {activeVariants.map((v, idx) => {
+                      const isSelected = idx === selectedVariantIdx;
+                      return (
+                        <button
+                          key={v.label || idx}
+                          type="button"
+                          onClick={() => setSelectedVariantIdx(idx)}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-[10px] transition ${
+                            isSelected
+                              ? 'border-navy-900 bg-navy-900/[0.04] ring-2 ring-navy-900/15'
+                              : 'border-slate-200 bg-slate-50/80 hover:border-slate-300 hover:bg-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                isSelected
+                                  ? 'border-navy-900 bg-navy-900 text-white'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {isSelected && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                            </span>
+                            <span
+                              className={`truncate font-bold ${
+                                isSelected ? 'text-navy-900' : 'text-slate-700'
+                              }`}
+                            >
+                              {v.label}
+                            </span>
+                          </span>
+                          <span
+                            className={`shrink-0 font-extrabold ${
+                              isSelected ? 'text-[#996515]' : 'text-navy-900'
+                            }`}
+                          >
+                            {v.price !== null && v.price !== undefined
+                              ? formatRupiah(v.price)
+                              : v.note || tm.contactAdmin}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeColors.length > 0 && (
+                <div>
+                  <h4 className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    {tm.optionsTitle}
+                  </h4>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {activeColors.map((color) => {
+                      const isSelected = selectedColor === color;
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setSelectedColor(color)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition ${
+                            isSelected
+                              ? 'border-navy-900 bg-navy-900 text-white shadow-xs'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          {isSelected && <Check className="h-3 w-3" />}
+                          {color}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeModalProduct.details?.specs?.length > 0 && (
+                <div>
+                  <h4 className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    {tm.specsTitle}
                   </h4>
                   <ul className="mt-2 space-y-1.5">
-                    {selectedProduct.details.specs.map((spec) => (
+                    {activeModalProduct.details.specs.map((spec) => (
                       <li
                         key={spec}
                         className="flex items-start gap-2 text-[10px] leading-relaxed text-slate-600"
@@ -308,30 +493,85 @@ export default function CustomerMarketplace({
                 </div>
               )}
 
-              <div className="flex flex-col-reverse justify-between gap-2 border-t border-slate-100 pt-4 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => setSelectedProduct(null)}
-                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-[10px] font-bold text-slate-600 hover:bg-slate-50"
-                >
-                  Tutup
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedProduct.is_available === false}
-                  onClick={() => {
-                    addToCart(selectedProduct);
-                    setSelectedProduct(null);
-                  }}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-navy-900 px-4 py-2.5 text-[10px] font-bold text-white hover:bg-navy-800 disabled:cursor-not-allowed disabled:bg-slate-300"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Tambahkan ke pesanan
-                </button>
+              <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center justify-between gap-4 sm:justify-start">
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      {tm.quantityLabel}
+                    </p>
+                    <div className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setModalQty((q) => Math.max(1, q - 1))}
+                        className="flex h-6 w-6 items-center justify-center rounded-md bg-white text-slate-600 shadow-2xs hover:bg-slate-100"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="min-w-6 text-center text-xs font-extrabold text-navy-900">
+                        {modalQty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setModalQty((q) => q + 1)}
+                        className="flex h-6 w-6 items-center justify-center rounded-md bg-white text-slate-600 shadow-2xs hover:bg-slate-100"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                  {activeUnitPrice !== null && activeUnitPrice !== undefined && (
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                        {tm.subtotalLabel}
+                      </p>
+                      <p className="mt-1 text-sm font-black text-[#996515]">
+                        {formatRupiah(activeUnitPrice * modalQty)}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProduct(null)}
+                    className="rounded-lg border border-slate-200 px-4 py-2.5 text-[10px] font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    {tm.closeBtn}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeModalProduct.is_available === false}
+                    onClick={() => {
+                      addToCart(activeModalProduct, {
+                        variant: activeVariant,
+                        color: selectedColor || null,
+                        quantity: modalQty,
+                      });
+                      setSelectedProduct(null);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-navy-900 px-4 py-2.5 text-[10px] font-bold text-white shadow-sm hover:bg-navy-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> {tm.addToOrderBtn}
+                  </button>
+                </div>
               </div>
             </div>
           </section>
         </div>
       )}
+
+      <ImageLightbox
+        isOpen={isImageZoomOpen && Boolean(activeModalProduct)}
+        src={activeModalProduct?.image}
+        alt={activeModalProduct?.title}
+        fallbackSrc={
+          activeModalProduct
+            ? resolveProductFallbackImage(activeModalProduct.title, activeModalProduct.category)
+            : undefined
+        }
+        onClose={() => setIsImageZoomOpen(false)}
+      />
     </div>
   );
 }

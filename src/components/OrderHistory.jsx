@@ -17,17 +17,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ordersApi } from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
 import { mapBackendOrderToCustomerOrder } from '../utils/mappers';
 import RepeatOrder from './RepeatOrder';
 
-const FILTERS = [
-  { key: 'all', label: 'Semua' },
-  { key: 'menunggu_dp', label: 'Menunggu DP' },
-  { key: 'dalam_produksi', label: 'Dalam Produksi' },
-  { key: 'siap_kirim', label: 'Siap Kirim' },
-  { key: 'selesai', label: 'Selesai' },
-  { key: 'dibatalkan', label: 'Dibatalkan' },
-];
+const FILTER_KEYS = ['all', 'menunggu_dp', 'dalam_produksi', 'siap_kirim', 'selesai', 'dibatalkan'];
 
 const formatRupiah = (amount) =>
   new Intl.NumberFormat('id-ID', {
@@ -43,6 +37,31 @@ export default function OrderHistory({
   onTrackOrder,
   storeInfo,
 }) {
+  const { t } = useLanguage();
+  const tc = t.customer;
+  const th = tc.history;
+
+  const translatePaymentStatus = (raw) => {
+    if (!raw) return '';
+    if (tc.paymentStatusLabels[raw]) return tc.paymentStatusLabels[raw];
+    const lower = String(raw).toLowerCase();
+    if (lower.includes('lunas')) return tc.paymentStatusLabels.paid;
+    if (lower.includes('dp')) return tc.paymentStatusLabels.dp_paid;
+    if (lower.includes('belum')) return tc.paymentStatusLabels.unpaid;
+    return raw;
+  };
+
+  const translatePaymentScheme = (raw) => {
+    if (!raw) return '';
+    if (tc.paymentSchemeLabels[raw]) return tc.paymentSchemeLabels[raw];
+    const lower = String(raw).toLowerCase();
+    if (lower.includes('dp')) return tc.paymentSchemeLabels.dp_50;
+    if (lower.includes('lunas') || lower.includes('penuh') || lower.includes('full')) {
+      return tc.paymentSchemeLabels.full_payment;
+    }
+    return raw;
+  };
+
   const [activeFilter, setActiveFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [repeatingOrderId, setRepeatingOrderId] = useState(null);
@@ -108,40 +127,45 @@ export default function OrderHistory({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-navy-700 border-b-4 border-b-[#996515] bg-navy-900 p-4 text-white shadow-md sm:p-5">
-        <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 xl:flex-row xl:items-center">
           <div>
-            <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-300">
-              Portal Pelanggan / Riwayat &amp; Repeat Order
-            </p>
-            <h2 className="mt-1 text-lg font-black tracking-tight text-white sm:text-xl">
-              Riwayat Pesanan &amp; Repeat Order
+            <span className="inline-block rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+              {th.eyebrow}
+            </span>
+            <h2 className="mt-1.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+              {th.title}
             </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
-              Lihat seluruh riwayat pesanan Anda dan pesan ulang perlengkapan dengan spesifikasi yang sama dalam 1 klik.
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
+              {th.subtitle}
             </p>
           </div>
-          <label className="flex w-full items-center gap-2 rounded-xl border border-navy-700 bg-navy-800 px-3 py-2.5 xl:max-w-xs">
-            <Search className="h-4 w-4 text-gold-300" />
+          <label className="flex w-full items-center gap-2 rounded-xl border border-[#996515]/35 bg-white px-3.5 py-2.5 shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/60 hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] focus-within:-translate-y-0.5 focus-within:border-[#996515] focus-within:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus-within:ring-2 focus-within:ring-[#996515]/20 xl:max-w-xs">
+            <Search className="h-4 w-4 text-[#996515]/75" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari ID pesanan atau produk..."
-              className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-400"
+              placeholder={th.searchPlaceholder}
+              className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
             />
           </label>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {[
-            ['Total Transaksi', `${orders.length} pesanan`, 'border-navy-700 bg-navy-800 text-white', 'text-slate-300'],
-            ['Pesanan Selesai', `${completedCount} pesanan`, 'border-emerald-200 bg-emerald-50 text-emerald-950', 'text-emerald-700'],
-            ['Dalam Proses', `${inProgressCount} pesanan`, 'border-gold-200 bg-gold-50 text-navy-900', 'text-[#996515]'],
-            ['Total Item', `${totalUnitsCount} item`, 'border-slate-200 bg-slate-100 text-navy-900', 'text-slate-600'],
+            [th.stats.totalTx, th.stats.ordersUnit(orders.length), 'border-slate-200 bg-slate-50/80 text-slate-900 hover:border-[#996515]/40 hover:bg-[#996515]/[0.06]', 'text-slate-500'],
+            [th.stats.completed, th.stats.ordersUnit(completedCount), 'border-emerald-200/80 bg-emerald-50/60 text-emerald-950 hover:border-emerald-400', 'text-emerald-700'],
+            [th.stats.inProgress, th.stats.ordersUnit(inProgressCount), 'border-amber-200/80 bg-amber-50/60 text-slate-900 hover:border-amber-400', 'text-[#996515]'],
+            [th.stats.totalItems, th.stats.itemsUnit(totalUnitsCount), 'border-blue-200/80 bg-blue-50/60 text-slate-900 hover:border-blue-400', 'text-blue-700'],
           ].map(([label, value, cardTone, labelTone]) => (
-            <div key={label} className={`rounded-xl border p-3 ${cardTone}`}>
-              <p className={`text-[9px] font-bold ${labelTone}`}>{label}</p>
-              <p className="mt-1 text-sm font-extrabold">{value}</p>
+            <div
+              key={label}
+              className={`group cursor-default rounded-2xl border p-3.5 transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:shadow-md hover:shadow-slate-200/80 ${cardTone}`}
+            >
+              <p className={`text-[10px] font-bold transition-colors ${labelTone}`}>{label}</p>
+              <p className="mt-1 text-base font-black transition-transform duration-300 group-hover:translate-x-0.5">
+                {value}
+              </p>
             </div>
           ))}
         </div>
@@ -151,24 +175,24 @@ export default function OrderHistory({
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-extrabold text-navy-900">Daftar Riwayat Transaksi</h3>
+              <h3 className="text-sm font-extrabold text-navy-900">{th.listTitle}</h3>
               <p className="mt-0.5 text-[10px] text-slate-500">
-                {isLoading ? 'Memuat riwayat pesanan...' : `${visibleOrders.length} pesanan ditemukan`}
+                {isLoading ? th.loadingList : th.foundCount(visibleOrders.length)}
               </p>
             </div>
             <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-              {FILTERS.map((filter) => (
+              {FILTER_KEYS.map((key) => (
                 <button
-                  key={filter.key}
+                  key={key}
                   type="button"
-                  onClick={() => setActiveFilter(filter.key)}
+                  onClick={() => setActiveFilter(key)}
                   className={`rounded-lg px-2.5 py-1.5 text-[9px] font-bold transition ${
-                    activeFilter === filter.key
+                    activeFilter === key
                       ? 'bg-white text-navy-900 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  {filter.label}
+                  {th.filters[key] || key}
                 </button>
               ))}
             </div>
@@ -180,7 +204,7 @@ export default function OrderHistory({
               return (
                 <article
                   key={order.id}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/35 hover:bg-[#996515]/[0.06] hover:shadow-[0_10px_26px_-6px_rgba(153,101,21,0.22)]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-semibold text-slate-500">
@@ -191,7 +215,7 @@ export default function OrderHistory({
                         <CalendarDays className="h-3 w-3" /> {order.date}
                       </span>
                       <span className="rounded bg-slate-50 px-2 py-0.5 text-slate-600">
-                        {order.paymentScheme}
+                        {translatePaymentScheme(order.paymentScheme)}
                       </span>
                     </div>
                     <span
@@ -208,7 +232,7 @@ export default function OrderHistory({
                       {order.orderStatus === 'selesai' && <Check className="mr-1 inline h-3 w-3" />}
                       {order.orderStatus === 'dibatalkan' && <XCircle className="mr-1 inline h-3 w-3" />}
                       {order.orderStatus === 'menunggu_dp' && <Clock className="mr-1 inline h-3 w-3" />}
-                      {order.status}
+                      {tc.statusLabels[order.orderStatus] || order.status}
                     </span>
                   </div>
 
@@ -220,7 +244,7 @@ export default function OrderHistory({
                     />
                     <div className="min-w-0">
                       <p className="text-[9px] font-extrabold uppercase tracking-wider text-gold-700">
-                        {order.paymentStatus}
+                        {translatePaymentStatus(order.paymentStatus)}
                       </p>
                       <h4 className="mt-1 text-sm font-extrabold text-navy-900">{order.title}</h4>
                       <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
@@ -240,20 +264,20 @@ export default function OrderHistory({
                         </div>
                       )}
                       <p className="mt-2 flex items-center gap-1 text-[9px] font-semibold text-slate-500">
-                        <Package className="h-3 w-3" /> {order.itemsCount} item pesanan
+                        <Package className="h-3 w-3" /> {th.orderItemsUnit(order.itemsCount)}
                       </p>
                     </div>
                     <div className="flex flex-row items-center justify-between gap-2 border-t border-slate-100 pt-3 sm:flex-col sm:items-stretch sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
                       <div className="sm:text-right">
                         <p className="text-[8px] font-bold uppercase tracking-wider text-slate-400">
-                          {order.finalTotal !== null ? 'Harga Final' : 'Estimasi Total'}
+                          {order.finalTotal !== null ? th.finalPrice : th.estTotal}
                         </p>
                         <p className="mt-0.5 text-sm font-black text-navy-900">
-                          {order.total > 0 ? formatRupiah(order.total) : 'Harga Negosiasi'}
+                          {order.total > 0 ? formatRupiah(order.total) : th.negotiable}
                         </p>
                         {order.paidAmount > 0 && (
                           <p className="mt-0.5 text-[9px] font-bold text-emerald-700">
-                            Dibayar: {formatRupiah(order.paidAmount)}
+                            {th.paidPrefix} {formatRupiah(order.paidAmount)}
                           </p>
                         )}
                       </div>
@@ -264,7 +288,7 @@ export default function OrderHistory({
                           className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[9px] font-bold text-navy-900 transition hover:bg-slate-50"
                         >
                           <FileText className="h-3 w-3" />
-                          Lihat Progres
+                          {th.viewProgressBtn}
                         </button>
                         {order.canRepeat && (
                           <button
@@ -278,7 +302,7 @@ export default function OrderHistory({
                             ) : (
                               <Repeat2 className="h-3 w-3" />
                             )}
-                            <span>{isRepeating ? 'Memproses...' : 'Pesan Ulang'}</span>
+                            <span>{isRepeating ? th.processingBtn : th.repeatOrderBtn}</span>
                             {!isRepeating && <ArrowUpRight className="h-3 w-3" />}
                           </button>
                         )}
@@ -289,15 +313,15 @@ export default function OrderHistory({
                     <p className="flex items-center gap-1.5 text-[9px] text-slate-500">
                       <ShieldCheck className="h-3 w-3 text-emerald-600" />
                       {order.shippingAddress
-                        ? `Kirim ke: ${order.shippingAddress}`
-                        : 'Pesanan tersimpan di sistem Marching Pose'}
+                        ? `${th.shipToPrefix} ${order.shippingAddress}`
+                        : th.savedInSystem}
                     </p>
                     <button
                       type="button"
                       onClick={() => handleOpenDetail(order)}
                       className="inline-flex items-center gap-1 text-[9px] font-bold text-navy-800 hover:text-gold-700"
                     >
-                      Detail <ChevronRight className="h-3 w-3" />
+                      {th.detailBtn} <ChevronRight className="h-3 w-3" />
                     </button>
                   </div>
                 </article>
@@ -307,12 +331,10 @@ export default function OrderHistory({
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
               <Package className="mx-auto h-7 w-7 text-slate-300" />
               <p className="mt-2 text-xs font-bold text-slate-600">
-                {orders.length === 0 ? 'Belum ada transaksi' : 'Pesanan tidak ditemukan'}
+                {orders.length === 0 ? th.emptyNoTx : th.emptyNotFound}
               </p>
               <p className="mt-1 text-[10px] text-slate-400">
-                {orders.length === 0
-                  ? 'Pesanan yang Anda buat melalui Marketplace akan muncul di sini.'
-                  : 'Coba kata kunci atau filter status yang berbeda.'}
+                {orders.length === 0 ? th.emptyNoTxDesc : th.emptyNotFoundDesc}
               </p>
             </div>
           )}
@@ -335,11 +357,11 @@ export default function OrderHistory({
             if (e.target === e.currentTarget) setDetailModalOrder(null);
           }}
         >
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between bg-navy-900 px-5 py-4 text-white">
+          <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="shrink-0 flex items-center justify-between bg-navy-900 px-5 py-4 text-white">
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-amber-300">
-                  Detail Pesanan
+                  {th.modalTitle}
                 </p>
                 <h3 className="mt-0.5 font-mono text-sm font-extrabold">
                   {detailModalOrder.orderCode}
@@ -354,35 +376,37 @@ export default function OrderHistory({
               </button>
             </div>
 
-            <div className="space-y-4 p-5 text-xs">
+            <div className="flex-1 overflow-y-auto space-y-4 p-5 text-xs">
               {isLoadingDetail && (
                 <div className="flex items-center gap-2 text-[10px] text-slate-500">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Memuat rincian terbaru dari server...</span>
+                  <span>{th.modalLoading}</span>
                 </div>
               )}
 
               <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <div>
-                  <p className="text-[9px] font-bold uppercase text-slate-400">Status Pesanan</p>
-                  <p className="mt-0.5 font-extrabold text-navy-900">{detailModalOrder.status}</p>
+                  <p className="text-[9px] font-bold uppercase text-slate-400">{th.orderStatusLabel}</p>
+                  <p className="mt-0.5 font-extrabold text-navy-900">
+                    {tc.statusLabels[detailModalOrder.orderStatus] || detailModalOrder.status}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-[9px] font-bold uppercase text-slate-400">Status Pembayaran</p>
+                  <p className="text-[9px] font-bold uppercase text-slate-400">{th.paymentStatusLabel}</p>
                   <p className="mt-0.5 font-extrabold text-emerald-700">
-                    {detailModalOrder.paymentStatus} ({detailModalOrder.paymentScheme})
+                    {translatePaymentStatus(detailModalOrder.paymentStatus)} ({translatePaymentScheme(detailModalOrder.paymentScheme)})
                   </p>
                 </div>
                 <div>
                   <p className="text-[9px] font-bold uppercase text-slate-400">
-                    {detailModalOrder.finalTotal !== null ? 'Nominal Final' : 'Estimasi Awal'}
+                    {detailModalOrder.finalTotal !== null ? th.finalAmountLabel : th.initialEstimateLabel}
                   </p>
                   <p className="mt-0.5 font-black text-navy-900">
-                    {detailModalOrder.total > 0 ? formatRupiah(detailModalOrder.total) : 'Negosiasi'}
+                    {detailModalOrder.total > 0 ? formatRupiah(detailModalOrder.total) : th.negotiable}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[9px] font-bold uppercase text-slate-400">Sudah Dibayar</p>
+                  <p className="text-[9px] font-bold uppercase text-slate-400">{th.paidAmountLabel}</p>
                   <p className="mt-0.5 font-bold text-slate-800">
                     {formatRupiah(detailModalOrder.paidAmount)}
                   </p>
@@ -391,7 +415,7 @@ export default function OrderHistory({
 
               <div>
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                  Rincian Produk
+                  {th.productDetailsTitle}
                 </p>
                 <div className="mt-2 space-y-2">
                   {detailModalOrder.items?.length > 0 ? (
@@ -409,7 +433,7 @@ export default function OrderHistory({
                               ? formatRupiah(item.subtotal)
                               : item.price !== null
                                 ? formatRupiah(item.price * item.qty)
-                                : 'Negosiasi'}
+                                : th.negotiable}
                           </span>
                         </div>
                         {(item.material || item.size || item.notes) && (
@@ -428,7 +452,7 @@ export default function OrderHistory({
               {(detailModalOrder.shippingAddress || detailModalOrder.recipientName) && (
                 <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                   <p className="flex items-center gap-1 text-[10px] font-bold text-slate-600">
-                    <MapPin className="h-3.5 w-3.5 text-amber-600" /> Pengiriman
+                    <MapPin className="h-3.5 w-3.5 text-amber-600" /> {th.shippingLabel}
                   </p>
                   <p className="mt-1 font-bold text-navy-900">
                     {detailModalOrder.recipientName}
@@ -449,7 +473,7 @@ export default function OrderHistory({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-[10px] font-bold text-white hover:bg-emerald-700"
                   >
-                    <MessageCircle className="h-3.5 w-3.5" /> Buka Pesan WA
+                    <MessageCircle className="h-3.5 w-3.5" /> {th.openWaBtn}
                   </a>
                 )}
                 <button
@@ -457,7 +481,7 @@ export default function OrderHistory({
                   onClick={() => setDetailModalOrder(null)}
                   className="rounded-lg bg-navy-900 px-4 py-2 text-[10px] font-bold text-white hover:bg-navy-800"
                 >
-                  Tutup
+                  {th.closeBtn}
                 </button>
               </div>
             </div>

@@ -6,7 +6,19 @@
   html {
     scroll-behavior: smooth;
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
   }
+  body {
+    overflow-x: clip;
+  }
+}
+
+.site-container {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: clamp(1.25rem, 4.5vw, 5rem);
+  padding-right: clamp(1.25rem, 4.5vw, 5rem);
 }
 
 .customer-dashboard [class~="text-[8px]"] {
@@ -357,6 +369,137 @@
 
 .animate-marquee-right:hover {
   animation-play-state: paused;
+}
+
+/* Bouncy ("tuing-tuing") Map Pin Marker Animation */
+@keyframes mapPinTuing {
+  0%, 86%, 100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  10% {
+    transform: translateY(1.5px) scale(1.08, 0.92);
+  }
+  30% {
+    transform: translateY(-13px) scale(0.96, 1.05);
+  }
+  50% {
+    transform: translateY(0) scale(1.07, 0.93);
+  }
+  64% {
+    transform: translateY(-4px) scale(0.98, 1.02);
+  }
+  76% {
+    transform: translateY(0) scale(1.02, 0.98);
+  }
+}
+
+@keyframes mapPinShadow {
+  0%, 86%, 100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.35;
+  }
+  10% {
+    transform: translate(-50%, -50%) scale(1.1);
+    opacity: 0.42;
+  }
+  30% {
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0.4;
+  }
+  64% {
+    transform: translate(-50%, -50%) scale(0.84);
+    opacity: 0.26;
+  }
+  76% {
+    transform: translate(-50%, -50%) scale(1.02);
+    opacity: 0.36;
+  }
+}
+
+@keyframes mapPinRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.6);
+    opacity: 0;
+  }
+}
+
+.animate-map-pin-tuing {
+  transform-origin: bottom center;
+  animation: mapPinTuing 3.2s cubic-bezier(0.34, 1.35, 0.64, 1) infinite;
+  will-change: transform;
+}
+
+.animate-map-pin-shadow {
+  animation: mapPinShadow 3.2s cubic-bezier(0.34, 1.35, 0.64, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-map-pin-ripple {
+  animation: mapPinRipple 3.2s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.vertical-swipe-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+.vertical-swipe-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.vertical-swipe-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.vertical-swipe-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.vertical-swipe-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.65);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Smooth Row Hover Elevation Shadow for Admin & Customer Data Tables */
+.admin-hover-table,
+.customer-dashboard table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.admin-hover-table tbody tr,
+.customer-dashboard table tbody tr {
+  transition: background-color 180ms ease, box-shadow 220ms ease;
+}
+.admin-hover-table tbody td,
+.customer-dashboard table tbody td {
+  border-bottom: 1px solid #f1f5f9;
+}
+.admin-hover-table tbody tr:last-child td,
+.customer-dashboard table tbody tr:last-child td {
+  border-bottom: none;
+}
+.admin-hover-table tbody tr:hover,
+.customer-dashboard table tbody tr:hover {
+  position: relative;
+  z-index: 2;
+  background-color: rgba(153, 101, 21, 0.08) !important;
+  box-shadow:
+    0 10px 26px -6px rgba(153, 101, 21, 0.22),
+    0 -2px 10px -4px rgba(153, 101, 21, 0.10),
+    inset 0 0 0 1px rgba(153, 101, 21, 0.16);
 }
 
 

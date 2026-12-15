@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { X, CheckCircle, MessageCircle, ShieldCheck, ArrowRight, Layers, Ruler } from 'lucide-react';
+import { X, CheckCircle, MessageCircle, ShieldCheck, ArrowRight, Layers, Ruler, ZoomIn } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
 import { catalogApi } from '../services/api';
 import { mapBackendProduct, resolveProductFallbackImage } from '../utils/mappers';
+import { useLanguage } from '../context/LanguageContext';
+import { localizeProduct } from '../data/translations';
+import ImageLightbox from './ImageLightbox';
 
 export default function ProductDetailModal({
   product,
@@ -10,10 +13,13 @@ export default function ProductDetailModal({
   onClose,
   onStartOrder,
 }) {
+  const { lang, t } = useLanguage();
   const [liveProduct, setLiveProduct] = useState(null);
+  const [isImageZoomOpen, setIsImageZoomOpen] = useState(false);
 
   useEffect(() => {
     setLiveProduct(null);
+    if (product?.isCurated) return undefined;
     const numericId = Number(product?.id);
     if (!Number.isInteger(numericId) || numericId <= 0) return undefined;
 
@@ -35,8 +41,9 @@ export default function ProductDetailModal({
 
   if (!product) return null;
 
-  const displayProduct =
+  const rawDisplayProduct =
     liveProduct && String(liveProduct.id) === String(product.id) ? liveProduct : product;
+  const displayProduct = localizeProduct(rawDisplayProduct, lang);
 
   const formatRupiah = (number) =>
     new Intl.NumberFormat('id-ID', {
@@ -46,6 +53,8 @@ export default function ProductDetailModal({
     }).format(number);
 
   const hasPrice = displayProduct.price !== null && displayProduct.price !== undefined;
+  const hasMultipleVariants =
+    Array.isArray(displayProduct.variants) && displayProduct.variants.length > 1;
 
   const handleAskViaWhatsApp = () => {
     const waNumber = storeInfo?.whatsappNumber || WORKSHOP_INFO.whatsappNumber;
@@ -82,28 +91,39 @@ export default function ProductDetailModal({
           <X className="w-5 h-5" />
         </button>
 
-        <div className="relative h-64 sm:h-72 w-full bg-slate-900 overflow-hidden">
-          <img
-            src={displayProduct.image}
-            alt={displayProduct.title}
-            onError={(e) => {
-              e.currentTarget.onerror = null;
-              e.currentTarget.src = resolveProductFallbackImage(
-                displayProduct.title,
-                displayProduct.category
-              );
-            }}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent"></div>
+        <div className="group relative h-64 sm:h-72 w-full bg-[#1f2228] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setIsImageZoomOpen(true)}
+            aria-label={lang === 'en' ? 'Zoom product photo' : 'Perbesar foto produk'}
+            className="block h-full w-full cursor-zoom-in text-left"
+          >
+            <img
+              src={displayProduct.image}
+              alt={displayProduct.title}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = resolveProductFallbackImage(
+                  displayProduct.title,
+                  displayProduct.category
+                );
+              }}
+              className={`w-full h-full ${displayProduct.imageClass || 'object-cover object-center'} transition duration-300 group-hover:scale-[1.03]`}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent"></div>
+            <span className="pointer-events-none absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-slate-950/65 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-sm transition group-hover:bg-slate-950/90">
+              <ZoomIn className="h-3.5 w-3.5 text-amber-300" />
+              {lang === 'en' ? 'Zoom photo' : 'Perbesar foto'}
+            </span>
+          </button>
 
-          <div className="absolute bottom-4 left-6 right-6">
+          <div className="pointer-events-none absolute bottom-4 left-6 right-6">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-amber-500 text-slate-950 uppercase tracking-wide">
                 {displayProduct.categoryName || displayProduct.tagPrimary}
               </span>
               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded bg-white/20 text-white backdrop-blur-sm">
-                {displayProduct.is_available !== false ? 'Tersedia' : 'Stok Tidak Tersedia'}
+                {displayProduct.is_available !== false ? t.modal.available : t.modal.outOfStock}
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-extrabold text-white">{displayProduct.title}</h2>
@@ -114,7 +134,7 @@ export default function ProductDetailModal({
           <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-amber-50/70 border border-amber-200/60">
             <div>
               <span className="text-xs text-amber-900/70 font-semibold uppercase">
-                Estimasi Harga Katalog
+                {hasMultipleVariants ? t.modal.priceStart : t.modal.priceCatalog}
               </span>
               {hasPrice ? (
                 <div className="text-2xl font-black text-amber-950">
@@ -124,19 +144,60 @@ export default function ProductDetailModal({
                   </span>
                 </div>
               ) : (
-                <div className="text-xl font-black text-amber-950">Harga Negosiasi</div>
+                <div className="text-xl font-black text-amber-950">{t.modal.negotiable}</div>
               )}
             </div>
 
             <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-100/80 px-3 py-1.5 rounded-xl border border-emerald-300">
               <ShieldCheck className="w-4 h-4 text-emerald-700" />
-              <span>Mendukung DP 50% / Pelunasan</span>
+              <span>{t.modal.paymentBadge}</span>
             </div>
           </div>
 
+          {hasMultipleVariants && (
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+                {t.modal.variantsTitle}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {displayProduct.variants.map((variant, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs"
+                  >
+                    <span className="font-semibold text-slate-700">{variant.label}</span>
+                    <span className="font-extrabold text-slate-900 shrink-0">
+                      {variant.price !== null && variant.price !== undefined
+                        ? formatRupiah(variant.price)
+                        : variant.note || t.modal.contactAdmin}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {Array.isArray(displayProduct.colors) && displayProduct.colors.length > 0 && (
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                {t.modal.colorsTitle}
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {displayProduct.colors.map((c) => (
+                  <span
+                    key={c}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700"
+                  >
+                    {c}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-              Deskripsi Produk
+              {t.modal.descTitle}
             </h3>
             <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
               {displayProduct.desc}
@@ -148,10 +209,10 @@ export default function ProductDetailModal({
               <Layers className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Material Standar
+                  {t.modal.materialTitle}
                 </p>
                 <p className="text-xs font-semibold text-slate-800 mt-0.5">
-                  {displayProduct.default_material || 'Standar Workshop'}
+                  {displayProduct.default_material || t.modal.materialFallback}
                 </p>
               </div>
             </div>
@@ -159,10 +220,10 @@ export default function ProductDetailModal({
               <Ruler className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Informasi Ukuran
+                  {t.modal.sizeTitle}
                 </p>
                 <p className="text-xs font-semibold text-slate-800 mt-0.5">
-                  {displayProduct.default_size_info || 'Custom / Menyesuaikan'}
+                  {displayProduct.default_size_info || t.modal.sizeFallback}
                 </p>
               </div>
             </div>
@@ -171,7 +232,7 @@ export default function ProductDetailModal({
           {displayProduct.details?.specs?.length > 0 && (
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-                Rincian Spesifikasi
+                {t.modal.specsTitle}
               </h3>
               <ul className="space-y-1.5 text-xs text-slate-600">
                 {displayProduct.details.specs.map((spec, idx) => (
@@ -192,7 +253,7 @@ export default function ProductDetailModal({
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold px-4 py-3 rounded-xl transition-colors"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>Tanya via WhatsApp</span>
+            <span>{t.modal.askWa}</span>
           </button>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -201,7 +262,7 @@ export default function ProductDetailModal({
               onClick={onClose}
               className="px-4 py-3 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl transition-colors"
             >
-              Tutup
+              {t.modal.close}
             </button>
             {onStartOrder && (
               <button
@@ -209,13 +270,21 @@ export default function ProductDetailModal({
                 onClick={onStartOrder}
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-[#0f2744] hover:bg-[#071527] text-white text-xs font-bold uppercase tracking-wider px-5 py-3 rounded-xl shadow-md transition-all duration-200"
               >
-                <span>Pesan di Portal Pelanggan</span>
+                <span>{t.modal.orderPortal}</span>
                 <ArrowRight className="w-4 h-4 text-amber-300" />
               </button>
             )}
           </div>
         </div>
       </div>
+
+      <ImageLightbox
+        isOpen={isImageZoomOpen}
+        src={displayProduct.image}
+        alt={displayProduct.title}
+        fallbackSrc={resolveProductFallbackImage(displayProduct.title, displayProduct.category)}
+        onClose={() => setIsImageZoomOpen(false)}
+      />
     </div>
   );
 }

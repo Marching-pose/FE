@@ -8,6 +8,8 @@ import {
   User,
 } from 'lucide-react';
 import { WORKSHOP_INFO } from '../data/mockData';
+import { normalizeStoreWaUrl } from '../utils/mappers';
+import { useLanguage } from '../context/LanguageContext';
 import { chatbotApi } from '../services/api';
 
 function MajoretteRobotIcon({ className = 'w-6 h-6' }) {
@@ -117,6 +119,7 @@ export default function AiChatbot({
   mode = 'customer',
   storeInfo = WORKSHOP_INFO,
 }) {
+  const { t } = useLanguage();
   const isOwnerMode = mode === 'owner';
   const initialMessages = isOwnerMode ? INITIAL_OWNER_MESSAGES : INITIAL_CUSTOMER_MESSAGES;
   const [isOpen, setIsOpen] = useState(false);
@@ -182,11 +185,11 @@ export default function AiChatbot({
       return {
         text:
           `📋 **Alur Pemesanan di Marching Pose:**\n\n` +
-          `1. **Daftar / Masuk** ke Portal Pelanggan.\n` +
-          `2. **Pilih Produk** dari Katalog Marketplace, tentukan jumlah dan catatan spesifikasi/ukuran.\n` +
-          `3. **Isi Pengiriman & Skema Pembayaran** (DP 50% atau Pelunasan Penuh).\n` +
-          `4. **Kirim & Konfirmasi WhatsApp**: Sistem otomatis membuat format pesan WhatsApp berisi ID Pesanan untuk diskusi harga final bersama owner.\n` +
-          `5. **Pantau Status** secara real-time: *Menunggu DP → Dalam Produksi → Siap Kirim → Selesai*.`,
+          `1. **Pilih Produk**: Jelajahi katalog dan pilih ukuran/varian, warna, serta jumlah sesuai kebutuhan.\n` +
+          `2. **Pembayaran (DP 50% / Lunas)**: Pilih skema DP 50% atau pelunasan penuh dan kirim rincian pesanan via WhatsApp.\n` +
+          `3. **Terkonfirmasi**: Admin memverifikasi detail pesanan dan pembayaran hingga pesanan resmi terkonfirmasi.\n` +
+          `4. **Barang Diproduksi**: Pesanan disiapkan dan diproduksi sesuai spesifikasi yang disepakati.\n` +
+          `5. **Pelunasan & Pengiriman**: Untuk skema DP 50%, pengiriman dilakukan setelah sisa tagihan dilunasi; jika sudah pelunasan penuh, barang langsung dikirim setelah selesai diproduksi.`,
         actionType: 'whatsapp',
       };
     }
@@ -194,19 +197,21 @@ export default function AiChatbot({
     if (q.includes('mayoret') || q.includes('kostum') || q.includes('seragam')) {
       return {
         text:
-          `👑 **Kategori Seragam & Kostum Drumband:**\n\n` +
-          `• **Seragam Pasukan Drumband** (American drill & bordir komputer, ukuran S/M/L/XL)\n` +
-          `• **Kostum Mayoret Custom** (Satin bridal & payet, desain & ukuran custom — harga via negosiasi)\n` +
-          `• **Topi Shako & Bulu** serta **Sepatu Marching Band**\n\n` +
-          `Silakan lihat rincian katalog di halaman utama atau masuk ke Portal Pelanggan untuk mulai memesan.`,
+          `👑 **Kategori Kostum, Atribut Tim & Mayoret:**\n\n` +
+          `• **Seragam Drumband** (Celana + Baju, TK/SD/SMP/SMA/Dewasa mulai Rp 168.000)\n` +
+          `• **Paket Seragam Drumband** (Celana, Baju, Topi, Sepatu mulai Rp 250.000)\n` +
+          `• **Maskot Drumband** (Macan, Elang, Walrus/Singa Laut mulai Rp 1.750.000)\n` +
+          `• **Topi Drumband** (Rp 48.000 all ukuran) & **Sepatu Drumband** (mulai Rp 75.000)\n` +
+          `• **Stick Mayoret** (mulai Rp 180.000) & **Bendera Color Guard** (mulai Rp 50.000)\n\n` +
+          `Silakan masuk ke Portal Pelanggan untuk melihat seluruh 25 produk katalog atau konsultasi langsung via WhatsApp.`,
         actionType: 'whatsapp',
       };
     }
 
     return {
       text:
-        `Terima kasih telah menghubungi **Marching Pose Yogyakarta**! Kami melayani pengadaan peralatan drumband, seragam pasukan, kostum mayoret, dan aksesoris marching band.\n\n` +
-        `Untuk informasi stok terbaru atau negosiasi harga bersama Ibu Nur Herwiyanti, Anda dapat langsung terhubung melalui WhatsApp di bawah ini.`,
+        `Terima kasih telah menghubungi **Marching Pose Yogyakarta**! Kami menyediakan 8 kategori lengkap kebutuhan drumband & marching band: Alat Musik Melodis (Pianika), Perkusi (Bass Drum, Cymbals, Marching Bell, Tenor Drum), Tiup (Trumpet), Atribut Mayoret, Kostum & Atribut Tim, Paket Produk, Sparepart, dan Stik & Pemukul.\n\n` +
+        `Untuk informasi stok terbaru atau pemesanan bersama Ibu Nur Herwiyanti, Anda dapat langsung terhubung melalui WhatsApp di bawah ini.`,
       actionType: 'whatsapp',
     };
   };
@@ -238,7 +243,7 @@ export default function AiChatbot({
           text: data.reply,
           time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
           actionType: !isOwnerMode && (data.handoff || data.wa_url) ? 'whatsapp' : undefined,
-          waUrl: data.wa_url || undefined,
+          waUrl: normalizeStoreWaUrl(data.wa_url) || undefined,
         };
         setMessages((prev) => [...prev, botMessage]);
         return;
@@ -279,7 +284,7 @@ export default function AiChatbot({
 
   const openWhatsApp = (customUrl) => {
     if (customUrl) {
-      window.open(customUrl, '_blank', 'noopener,noreferrer');
+      window.open(normalizeStoreWaUrl(customUrl), '_blank', 'noopener,noreferrer');
       return;
     }
     const waNumber = storeInfo?.whatsappNumber || WORKSHOP_INFO.whatsappNumber;
@@ -312,10 +317,10 @@ export default function AiChatbot({
 
           <div className="text-left">
             <span className="block text-[10px] text-amber-400 font-bold tracking-wider uppercase leading-none">
-              ONLINE 24/7
+              {t.chatbot.badge}
             </span>
             <span className="block text-xs font-bold text-white group-hover:text-amber-300 transition-colors leading-tight">
-              {isOwnerMode ? 'Asisten Owner AI' : 'Tanya Chatbot AI'}
+              {isOwnerMode ? 'Asisten Owner AI' : t.chatbot.trigger}
             </span>
           </div>
 
@@ -431,7 +436,7 @@ export default function AiChatbot({
                             className="inline-flex items-center gap-1.5 bg-blue-600 text-white hover:bg-blue-700 px-3 py-1.5 rounded-lg text-[11px] font-bold shadow-sm transition-colors"
                           >
                             <MapPin className="w-3.5 h-3.5" />
-                            <span>Buka Google Maps Workshop</span>
+                            <span>Buka Google Maps Toko</span>
                           </button>
                         )}
 

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { authApi } from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
 import { INDONESIA_PROVINCES, formatApiError, validateImageFile } from '../utils/upload';
 
 const inputClass =
@@ -30,6 +31,9 @@ export default function ProfilePage({
   onNotice,
   onCancel,
 }) {
+  const { t } = useLanguage();
+  const tp = t.customer.profile;
+
   const buildForm = (src = {}) => ({
     name: src?.name || '',
     institution_name: src?.institution_name || '',
@@ -87,7 +91,7 @@ export default function ProfilePage({
     setSaved(false);
 
     if (!form.name.trim() || !form.phone_wa.trim()) {
-      setSaveError('Nama lengkap dan nomor WhatsApp aktif wajib diisi.');
+      setSaveError(tp.errRequired);
       return;
     }
 
@@ -99,7 +103,7 @@ export default function ProfilePage({
         setMapQuery(form.address.trim());
       }
     } catch (err) {
-      setSaveError(err.errors?.[0]?.message || err.message || 'Gagal menyimpan perubahan profil.');
+      setSaveError(err.errors?.[0]?.message || err.message || tp.errSaveFailed);
     } finally {
       setIsSaving(false);
     }
@@ -112,14 +116,14 @@ export default function ProfilePage({
     if (newPassword.length < 8 || !/[a-zA-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
       setPasswordFeedback({
         type: 'error',
-        message: 'Kata sandi baru minimal 8 karakter dan harus mengandung huruf serta angka.',
+        message: tp.errPasswordRule,
       });
       return;
     }
     if (newPassword !== confirmNewPassword) {
       setPasswordFeedback({
         type: 'error',
-        message: 'Konfirmasi kata sandi baru tidak cocok.',
+        message: tp.errPasswordMismatch,
       });
       return;
     }
@@ -135,13 +139,13 @@ export default function ProfilePage({
       setConfirmNewPassword('');
       setPasswordFeedback({
         type: 'success',
-        message: 'Kata sandi berhasil diperbarui.',
+        message: tp.passwordUpdated,
       });
-      onNotice?.('Kata sandi akun berhasil diperbarui.');
+      onNotice?.(tp.passwordUpdatedNotice);
     } catch (err) {
       setPasswordFeedback({
         type: 'error',
-        message: err.errors?.[0]?.message || err.message || 'Gagal mengubah kata sandi.',
+        message: err.errors?.[0]?.message || err.message || tp.errPasswordFailed,
       });
     } finally {
       setIsChangingPassword(false);
@@ -170,9 +174,9 @@ export default function ProfilePage({
       };
       setAvatarImgFailed(false);
       onAvatarUpdated?.(updatedUser);
-      onNotice?.('Foto profil berhasil diperbarui.');
+      onNotice?.(tp.avatarUpdatedNotice);
     } catch (err) {
-      const msg = formatApiError(err, 'Gagal mengunggah foto profil.');
+      const msg = formatApiError(err, tp.errAvatarFailed);
       setAvatarError(msg);
       onNotice?.(msg);
     } finally {
@@ -191,20 +195,20 @@ export default function ProfilePage({
   const completenessPercent = Math.round(((filledFields + 1) / 6) * 100);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <section className="rounded-2xl border border-navy-700 border-b-4 border-b-[#996515] bg-navy-900 p-4 text-white shadow-md sm:p-5">
-        <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-gold-300">
-          Portal Pelanggan / Pengaturan Profil
-        </p>
-        <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
+    <div className="w-full space-y-5">
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black text-white sm:text-xl">Pengaturan Profil Pelanggan</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
-              Kelola nama, nomor WhatsApp aktif, nama sekolah/instansi, dan alamat pengiriman yang otomatis terisi pada formulir pemesanan.
+            <span className="inline-block rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+              {tp.eyebrow}
+            </span>
+            <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl">{tp.title}</h2>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-500">
+              {tp.subtitle}
             </p>
           </div>
-          <div className="flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-[9px] font-extrabold text-emerald-300">
-            <ShieldCheck className="h-4 w-4 text-emerald-300" /> Email Permanen &amp; Terlindungi
+          <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700">
+            <ShieldCheck className="h-4 w-4 text-emerald-600" /> {tp.protectedBadge}
           </div>
         </div>
       </section>
@@ -213,10 +217,10 @@ export default function ProfilePage({
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <p className="text-[9px] font-mono font-bold text-gold-700">01 / PROFIL &amp; FOTO</p>
-              <h3 className="mt-1 text-xs font-extrabold text-navy-900">Identitas akun pelanggan</h3>
+              <p className="text-[9px] font-mono font-bold text-gold-700">{tp.section1Tag}</p>
+              <h3 className="mt-1 text-xs font-extrabold text-navy-900">{tp.section1Title}</h3>
             </div>
-            <span className="hidden text-[9px] font-bold text-slate-400 sm:block">Akun Pelanggan</span>
+            <span className="hidden text-[9px] font-bold text-slate-400 sm:block">{tp.section1Badge}</span>
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
@@ -227,7 +231,7 @@ export default function ProfilePage({
                   {customer?.avatar_url && !avatarImgFailed ? (
                     <img
                       src={customer.avatar_url}
-                      alt={form.name || 'Foto Profil'}
+                      alt={form.name || tp.avatarTitle}
                       onError={() => setAvatarImgFailed(true)}
                       className="h-14 w-14 shrink-0 rounded-2xl border border-slate-200 object-cover shadow-sm"
                     />
@@ -237,9 +241,9 @@ export default function ProfilePage({
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-extrabold text-navy-900">Foto Profil</p>
+                    <p className="text-xs font-extrabold text-navy-900">{tp.avatarTitle}</p>
                     <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
-                      Unggah foto format JPG, PNG, atau WebP dengan ukuran maksimal 4 MB.
+                      {tp.avatarDesc}
                     </p>
                   </div>
                   <input
@@ -258,12 +262,12 @@ export default function ProfilePage({
                     {isUploadingAvatar ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        <span>Mengunggah...</span>
+                        <span>{tp.uploadingBtn}</span>
                       </>
                     ) : (
                       <>
                         <Camera className="h-3.5 w-3.5" />
-                        <span>{customer?.avatar_url ? 'Ganti Foto' : 'Unggah Foto'}</span>
+                        <span>{customer?.avatar_url ? tp.changePhotoBtn : tp.uploadPhotoBtn}</span>
                       </>
                     )}
                   </button>
@@ -275,34 +279,34 @@ export default function ProfilePage({
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-[10px] font-bold text-slate-700">
-                  Nama Lengkap *
+                  {tp.fullNameLabel}
                   <span className="relative block">
                     <UserRound className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
                       required
                       value={form.name}
                       onChange={updateField('name')}
-                      placeholder="Nama lengkap Anda"
+                      placeholder={tp.fullNamePh}
                       className={`${inputClass} pl-9`}
                     />
                   </span>
                 </label>
 
                 <label className="text-[10px] font-bold text-slate-700">
-                  Nama Sekolah / Instansi / Komunitas
+                  {tp.institutionLabel}
                   <span className="relative block">
                     <Building2 className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
                       value={form.institution_name}
                       onChange={updateField('institution_name')}
-                      placeholder="Contoh: SMAN 1 Sleman"
+                      placeholder={tp.institutionPh}
                       className={`${inputClass} pl-9`}
                     />
                   </span>
                 </label>
 
                 <label className="text-[10px] font-bold text-slate-700">
-                  Alamat Email (Permanen / Terkunci)
+                  {tp.emailLabel}
                   <span className="relative block">
                     <Mail className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
@@ -315,12 +319,12 @@ export default function ProfilePage({
                     <Lock className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   </span>
                   <span className="mt-1 block text-[9px] font-normal text-slate-400">
-                    Email tidak dapat diubah demi keamanan akun.
+                    {tp.emailNote}
                   </span>
                 </label>
 
                 <label className="text-[10px] font-bold text-slate-700">
-                  Nomor Telepon / WhatsApp Aktif *
+                  {tp.phoneLabel}
                   <span className="relative block">
                     <Phone className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
@@ -333,7 +337,7 @@ export default function ProfilePage({
                     />
                   </span>
                   <span className="mt-1 block text-[9px] font-normal text-slate-400">
-                    Terisi otomatis sebagai nomor penerima saat membuat pesanan.
+                    {tp.phoneNote}
                   </span>
                 </label>
               </div>
@@ -342,14 +346,14 @@ export default function ProfilePage({
             <aside className="rounded-xl bg-[#f7f9fc] p-3.5 border border-slate-100 flex flex-col justify-between">
               <div>
                 <p className="flex items-center gap-1.5 text-[10px] font-extrabold text-navy-900">
-                  <Lock className="h-3.5 w-3.5 text-gold-700" /> Email Akun Terkunci
+                  <Lock className="h-3.5 w-3.5 text-gold-700" /> {tp.lockedEmailTitle}
                 </p>
                 <p className="mt-1.5 break-all text-[10px] font-semibold text-slate-600">
                   {form.email || '-'}
                 </p>
               </div>
               <div className="mt-4">
-                <p className="text-[9px] font-bold text-slate-500">Kelengkapan Data Profil</p>
+                <p className="text-[9px] font-bold text-slate-500">{tp.completenessTitle}</p>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
                   <div
                     className="h-full rounded-full bg-emerald-500 transition-all"
@@ -357,7 +361,7 @@ export default function ProfilePage({
                   />
                 </div>
                 <p className="mt-1 text-[9px] font-bold text-emerald-700">
-                  {completenessPercent}% Lengkap
+                  {tp.completenessValue(completenessPercent)}
                 </p>
               </div>
             </aside>
@@ -367,13 +371,13 @@ export default function ProfilePage({
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="border-b border-slate-100 pb-3">
             <p className="text-[9px] font-mono font-bold text-gold-700">
-              02 / ALAMAT PENGIRIMAN OTOMATIS (AUTO-FILL)
+              {tp.section2Tag}
             </p>
-            <h3 className="mt-1 text-xs font-extrabold text-navy-900">Alamat tujuan pengiriman</h3>
+            <h3 className="mt-1 text-xs font-extrabold text-navy-900">{tp.section2Title}</h3>
           </div>
           <div className="mt-4 space-y-3">
             <label className="block text-[10px] font-bold text-slate-700">
-              Provinsi Tujuan Pengiriman
+              {tp.provinceLabel}
               <span className="relative block">
                 <MapPin className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
@@ -381,7 +385,7 @@ export default function ProfilePage({
                   list="profile-province-options"
                   value={form.province}
                   onChange={updateField('province')}
-                  placeholder="Contoh: D.I. Yogyakarta / Jawa Tengah"
+                  placeholder={tp.provincePh}
                   className={`${inputClass} pl-9`}
                 />
                 <datalist id="profile-province-options">
@@ -391,33 +395,33 @@ export default function ProfilePage({
                 </datalist>
               </span>
               <span className="mt-1 block text-[9px] font-normal text-slate-400">
-                Terisi otomatis pada kolom provinsi saat membuat pesanan.
+                {tp.provinceNote}
               </span>
             </label>
 
             <label className="block text-[10px] font-bold text-slate-700">
-              Alamat Lengkap Pengiriman
+              {tp.addressLabel}
               <span className="relative block">
                 <MapPin className="absolute left-3 top-3 h-3.5 w-3.5 text-slate-400" />
                 <textarea
                   rows="3"
                   value={form.address}
                   onChange={updateField('address')}
-                  placeholder="Contoh: Jl. Pandanaran No. 1, Semarang"
+                  placeholder={tp.addressPh}
                   className={`${inputClass} resize-y pl-9`}
                 />
               </span>
               <span className="mt-1 block text-[9px] font-normal text-slate-400">
-                Alamat ini akan terisi otomatis (auto-fill) di formulir pemesanan dan tetap dapat diperbarui saat checkout.
+                {tp.addressNote}
               </span>
             </label>
 
             <div className="space-y-2.5 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-700">Pratinjau Lokasi Pengiriman</p>
+                  <p className="text-[10px] font-bold text-slate-700">{tp.mapPreviewTitle}</p>
                   <p className="text-[9px] text-slate-400">
-                    Pastikan alamat sesuai untuk memudahkan pengiriman pesanan.
+                    {tp.mapPreviewDesc}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -426,7 +430,7 @@ export default function ProfilePage({
                     onClick={handleSearchAddressOnMap}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold text-slate-700 transition hover:bg-slate-100"
                   >
-                    <Search className="h-3 w-3 text-navy-800" /> Perbarui Peta dari Alamat
+                    <Search className="h-3 w-3 text-navy-800" /> {tp.refreshMapBtn}
                   </button>
                   <a
                     href={externalMapUrl}
@@ -434,14 +438,14 @@ export default function ProfilePage({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg bg-navy-900 px-2.5 py-1.5 text-[9px] font-bold text-white transition hover:bg-navy-800"
                   >
-                    <Navigation className="h-3 w-3" /> Buka Google Maps <ExternalLink className="h-2.5 w-2.5" />
+                    <Navigation className="h-3 w-3" /> {tp.openMapsBtn} <ExternalLink className="h-2.5 w-2.5" />
                   </a>
                 </div>
               </div>
 
               <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-inner">
                 <iframe
-                  title="Peta Alamat Pengiriman Pelanggan"
+                  title={tp.mapIframeTitle}
                   src={embedUrl}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
@@ -462,7 +466,7 @@ export default function ProfilePage({
           <p className="flex items-center gap-1.5 text-[10px] text-emerald-700">
             {saved && (
               <>
-                <CheckCircle2 className="h-4 w-4" /> Perubahan profil berhasil disimpan ke server.
+                <CheckCircle2 className="h-4 w-4" /> {tp.savedSuccess}
               </>
             )}
           </p>
@@ -472,7 +476,7 @@ export default function ProfilePage({
               onClick={onCancel}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-bold text-slate-600 hover:bg-slate-50"
             >
-              <X className="h-3.5 w-3.5" /> Batal
+              <X className="h-3.5 w-3.5" /> {tp.cancelBtn}
             </button>
             <button
               type="submit"
@@ -480,7 +484,7 @@ export default function ProfilePage({
               className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-4 py-2 text-[10px] font-bold text-white shadow-sm hover:bg-navy-800 disabled:opacity-60"
             >
               {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-              <span>{isSaving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}</span>
+              <span>{isSaving ? tp.savingBtn : tp.saveBtn}</span>
             </button>
           </div>
         </div>
@@ -492,8 +496,8 @@ export default function ProfilePage({
         className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 space-y-4"
       >
         <div className="border-b border-slate-100 pb-3">
-          <p className="text-[9px] font-mono font-bold text-gold-700">03 / KEAMANAN AKUN</p>
-          <h3 className="mt-1 text-xs font-extrabold text-navy-900">Ubah Kata Sandi</h3>
+          <p className="text-[9px] font-mono font-bold text-gold-700">{tp.section3Tag}</p>
+          <h3 className="mt-1 text-xs font-extrabold text-navy-900">{tp.section3Title}</h3>
         </div>
 
         {passwordFeedback && (
@@ -510,35 +514,35 @@ export default function ProfilePage({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-[10px] font-bold text-slate-700">
-            Kata Sandi Saat Ini *
+            {tp.currentPwLabel}
             <input
               type="password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Sandi lama"
+              placeholder={tp.currentPwPh}
               className={inputClass}
             />
           </label>
           <label className="text-[10px] font-bold text-slate-700">
-            Kata Sandi Baru *
+            {tp.newPwLabel}
             <input
               type="password"
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min. 8 karakter (huruf & angka)"
+              placeholder={tp.newPwPh}
               className={inputClass}
             />
           </label>
           <label className="text-[10px] font-bold text-slate-700">
-            Konfirmasi Sandi Baru *
+            {tp.confirmPwLabel}
             <input
               type="password"
               required
               value={confirmNewPassword}
               onChange={(e) => setConfirmNewPassword(e.target.value)}
-              placeholder="Ulangi sandi baru"
+              placeholder={tp.confirmPwPh}
               className={inputClass}
             />
           </label>
@@ -555,7 +559,7 @@ export default function ProfilePage({
             ) : (
               <KeyRound className="h-3.5 w-3.5" />
             )}
-            <span>{isChangingPassword ? 'Memperbarui...' : 'Perbarui Kata Sandi'}</span>
+            <span>{isChangingPassword ? tp.updatingPwBtn : tp.updatePwBtn}</span>
           </button>
         </div>
       </form>

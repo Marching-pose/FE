@@ -13,8 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import { adminApi } from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
 import { formatApiError, validateImageFile } from '../utils/upload';
 import AdminImportModal from './AdminImportModal';
+import PaginationBar from './PaginationBar';
+import CustomSelect from './CustomSelect';
 
 const EMPTY_FORM = {
   author_name: '',
@@ -28,13 +31,16 @@ const EMPTY_FORM = {
 };
 
 export default function AdminTestimonialsTab({ onToast }) {
+  const { lang, t } = useLanguage();
+  const tt = t.admin.testimonialsTab;
   const [testimonials, setTestimonials] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [testimonialsPage, setTestimonialsPage] = useState(1);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [isSaving, setIsSaving] = useState(false);
@@ -55,7 +61,7 @@ export default function AdminTestimonialsTab({ onToast }) {
     setIsLoading(true);
     setErrorMsg('');
     try {
-      const res = await adminApi.getTestimonials({ page: 1, limit: 50 });
+      const res = await adminApi.getTestimonials({ page: 1, limit: 100 });
       const items = Array.isArray(res?.data) ? res.data : [];
       setTestimonials(items);
     } catch (err) {
@@ -80,6 +86,16 @@ export default function AdminTestimonialsTab({ onToast }) {
         .includes(q)
     );
   }, [testimonials, searchQuery]);
+
+  const TESTIMONIALS_PER_PAGE = 10;
+  const safeTestimonialsPage = Math.min(
+    testimonialsPage,
+    Math.max(1, Math.ceil(visibleTestimonials.length / TESTIMONIALS_PER_PAGE))
+  );
+  const paginatedTestimonials = useMemo(() => {
+    const start = (safeTestimonialsPage - 1) * TESTIMONIALS_PER_PAGE;
+    return visibleTestimonials.slice(start, start + TESTIMONIALS_PER_PAGE);
+  }, [visibleTestimonials, safeTestimonialsPage]);
 
   const resetImageSelection = () => {
     setSelectedImageFile(null);
@@ -221,30 +237,21 @@ export default function AdminTestimonialsTab({ onToast }) {
   };
 
   return (
-    <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 animate-fadeIn">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+    <div className="flex flex-1 min-h-0 flex-col bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-4 overflow-hidden animate-fadeIn">
+      <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200">
-            CMS Testimoni &amp; Dokumentasi
+            {tt.badge}
           </span>
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-            Manajemen Testimoni Pelanggan
+            {tt.title}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Kelola ulasan sekolah, instansi, tanggal kegiatan, dan foto dokumentasi yang tampil di Landing Page.
+            {tt.subtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={loadTestimonials}
-            disabled={isLoading}
-            className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl border border-slate-200 inline-flex items-center gap-1.5 disabled:opacity-60"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Segarkan</span>
-          </button>
           <button
             type="button"
             onClick={() => setIsImportModalOpen(true)}
@@ -255,11 +262,20 @@ export default function AdminTestimonialsTab({ onToast }) {
           </button>
           <button
             type="button"
+            onClick={loadTestimonials}
+            disabled={isLoading}
+            className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl border border-slate-200 inline-flex items-center gap-1.5 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>{tt.refreshBtn}</span>
+          </button>
+          <button
+            type="button"
             onClick={openCreateModal}
             className="px-4 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs font-bold rounded-xl shadow-sm inline-flex items-center gap-1.5 transition-colors"
           >
             <Plus className="w-4 h-4" />
-            <span>Tambah Testimoni</span>
+            <span>{tt.addBtn}</span>
           </button>
         </div>
       </div>
@@ -270,32 +286,35 @@ export default function AdminTestimonialsTab({ onToast }) {
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="relative w-full sm:w-96">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#996515]/75 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama, jabatan, instansi, atau isi ulasan..."
-            className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500"
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setTestimonialsPage(1);
+            }}
+            placeholder={tt.searchPh}
+            className="w-full pl-9 pr-3.5 py-2.5 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] outline-none transition-all duration-200 focus:border-[#996515] focus:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus:ring-2 focus:ring-[#996515]/20"
           />
         </div>
         <span className="text-xs font-semibold text-slate-500">
-          {visibleTestimonials.length} Testimoni Terdata
+          {visibleTestimonials.length} {lang === 'en' ? 'Testimonials' : 'Testimoni Terdata'}
         </span>
       </div>
 
-      <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
+      <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
+        <table className="admin-hover-table w-full min-w-[720px] text-left text-xs">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
             <tr>
-              <th className="py-3.5 px-4">Dokumentasi &amp; Penulis</th>
-              <th className="py-3.5 px-4">Instansi &amp; Jabatan</th>
-              <th className="py-3.5 px-4">Ulasan &amp; Event</th>
+              <th className="py-3.5 px-4">{lang === 'en' ? 'Photo & Author' : 'Dokumentasi & Penulis'}</th>
+              <th className="py-3.5 px-4">{lang === 'en' ? 'Institution & Role' : 'Instansi & Jabatan'}</th>
+              <th className="py-3.5 px-4">{lang === 'en' ? 'Review & Event' : 'Ulasan & Event'}</th>
               <th className="py-3.5 px-4 text-center">Rating</th>
               <th className="py-3.5 px-4 text-center">Status</th>
-              <th className="py-3.5 px-4 text-center">Aksi</th>
+              <th className="py-3.5 px-4 text-center">{lang === 'en' ? 'Actions' : 'Aksi'}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -306,8 +325,8 @@ export default function AdminTestimonialsTab({ onToast }) {
                   Memuat daftar testimoni...
                 </td>
               </tr>
-            ) : visibleTestimonials.length > 0 ? (
-              visibleTestimonials.map((item) => {
+            ) : paginatedTestimonials.length > 0 ? (
+              paginatedTestimonials.map((item) => {
                 const isPublished = item.is_published !== false;
                 return (
                   <tr key={item.id} className="hover:bg-slate-50 transition-colors">
@@ -404,29 +423,45 @@ export default function AdminTestimonialsTab({ onToast }) {
         </table>
       </div>
 
+      <div className="shrink-0">
+        <PaginationBar
+          currentPage={safeTestimonialsPage}
+          totalItems={visibleTestimonials.length}
+          itemsPerPage={TESTIMONIALS_PER_PAGE}
+          onPageChange={setTestimonialsPage}
+          itemLabelId="testimoni"
+          itemLabelEn="testimonials"
+        />
+      </div>
+
       {/* MODAL FORM TESTIMONI (CREATE / UPDATE + UPLOAD FOTO) */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto">
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-3xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsModalOpen(false);
+          }}
+        >
+          <div className="flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-hidden">
+            <div className="shrink-0 bg-[#071527] px-6 py-5 text-white flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
                   CMS Testimoni
                 </span>
-                <h3 className="text-lg font-extrabold text-slate-900 mt-1">
+                <h3 className="text-lg font-extrabold text-white mt-0.5">
                   {editingItem ? 'Edit Testimoni Pelanggan' : 'Tambah Testimoni Baru'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="p-2 rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -472,17 +507,18 @@ export default function AdminTestimonialsTab({ onToast }) {
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Rating
                   </label>
-                  <select
+                  <CustomSelect
+                    ariaLabel="Rating"
                     value={form.rating}
-                    onChange={(e) => setForm({ ...form, rating: Number(e.target.value) })}
-                    className="w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    {[5, 4, 3, 2, 1].map((val) => (
-                      <option key={val} value={val}>
-                        {val} Bintang
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm({ ...form, rating: Number(val) })}
+                    className="w-full"
+                    options={[5, 4, 3, 2, 1].map((val) => ({
+                      value: val,
+                      label: `${val} Bintang`,
+                      dotClass: 'bg-amber-400',
+                    }))}
+                    triggerClassName="px-3.5 py-2.5 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-amber-300 focus:ring-2 focus:ring-amber-500"
+                  />
                 </div>
               </div>
 
@@ -624,7 +660,6 @@ export default function AdminTestimonialsTab({ onToast }) {
           </div>
         </div>
       )}
-
       <AdminImportModal
         isOpen={isImportModalOpen}
         entity="testimonials"

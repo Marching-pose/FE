@@ -18,6 +18,9 @@ import {
   X,
 } from 'lucide-react';
 import { ordersApi } from '../services/api';
+import { WORKSHOP_INFO } from '../data/mockData';
+import { localizeProduct } from '../data/translations';
+import { useLanguage } from '../context/LanguageContext';
 import { INDONESIA_PROVINCES } from '../utils/upload';
 
 const formatRupiah = (amount) =>
@@ -39,12 +42,15 @@ export default function OrderSummaryDrawer({
   onSubmitOrder,
   onNotice,
 }) {
+  const { lang, t } = useLanguage();
+  const td = t.customer.drawer;
+
   const [recipientName, setRecipientName] = useState(profile?.name || '');
   const [recipientPhone, setRecipientPhone] = useState(profile?.phone_wa || '');
   const [institutionName, setInstitutionName] = useState(profile?.institution_name || '');
   const [shippingAddress, setShippingAddress] = useState(profile?.address || '');
   const [shippingProvince, setShippingProvince] = useState(profile?.province || '');
-  const [paymentScheme, setPaymentScheme] = useState('dp_50'); // 'dp_50' | 'full_payment'
+  const [paymentScheme, setPaymentScheme] = useState(''); // '' | 'dp_50' | 'full_payment'
   const [generalNotes, setGeneralNotes] = useState('');
   const [waPreview, setWaPreview] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
@@ -85,14 +91,23 @@ export default function OrderSummaryDrawer({
   );
   const estimatedDp = Math.round(estimatedTotal * 0.5);
 
+  const hasNumericBackendIds = cartItems.every(
+    ({ product }) => Number.isInteger(Number(product.id)) && Number(product.id) > 0
+  );
+
   const buildOrderPayload = () => {
     const trimmedGeneral = generalNotes.trim();
-    const items = cartItems.map(({ product, quantity, customer_notes }) => {
+    const items = cartItems.map(({ product, quantity, variantLabel, selectedColor, customer_notes }) => {
+      const variantDetails = [
+        variantLabel ? `Varian: ${variantLabel}` : null,
+        selectedColor ? `Pilihan: ${selectedColor}` : null,
+      ]
+        .filter(Boolean)
+        .join(', ');
       const itemNote = String(customer_notes || '').trim();
-      const combinedNote =
-        itemNote && trimmedGeneral
-          ? `${itemNote} | ${trimmedGeneral}`
-          : itemNote || trimmedGeneral || undefined;
+      const combinedNote = [variantDetails, itemNote, trimmedGeneral]
+        .filter(Boolean)
+        .join(' | ') || undefined;
 
       const entry = {
         product_id: Number(product.id),
@@ -120,20 +135,60 @@ export default function OrderSummaryDrawer({
     return payload;
   };
 
+  const buildLocalWhatsAppMessage = () => {
+    const schemeLabel =
+      paymentScheme === 'dp_50' ? 'DP 50% (Pembayaran Awal)' : 'Pelunasan Penuh';
+    const itemLines = cartItems.map((item, idx) => {
+      const locProduct = localizeProduct(item.product, lang);
+      const specs = [item.variantLabel, item.selectedColor].filter(Boolean).join(' · ');
+      const unitPriceText =
+        item.product.price !== null && item.product.price !== undefined
+          ? `${formatRupiah(item.product.price)} × ${item.quantity} = ${formatRupiah(
+              Number(item.product.price) * item.quantity
+            )}`
+          : `× ${item.quantity} (${td.negotiable})`;
+      const noteText = String(item.customer_notes || '').trim()
+        ? `\n   Catatan: ${String(item.customer_notes).trim()}`
+        : '';
+      return `${idx + 1}. *${locProduct.title}*${specs ? ` [${specs}]` : ''}\n   ${unitPriceText}${noteText}`;
+    });
+
+    const lines = [
+      'Halo *Marching Pose Yogyakarta*, saya ingin memesan perlengkapan berikut:',
+      '',
+      '*Data Penerima*',
+      `Nama: ${recipientName.trim()}`,
+      `No. WA: ${recipientPhone.trim()}`,
+      institutionName.trim() ? `Sekolah/Instansi: ${institutionName.trim()}` : null,
+      `Alamat: ${shippingAddress.trim()}${shippingProvince.trim() ? `, ${shippingProvince.trim()}` : ''}`,
+      `Skema Pembayaran: ${schemeLabel}`,
+      '',
+      '*Rincian Pesanan*',
+      ...itemLines,
+      '',
+      estimatedTotal > 0 ? `*Estimasi Total:* ${formatRupiah(estimatedTotal)}` : `*Estimasi Total:* ${td.negotiable}`,
+      paymentScheme === 'dp_50' && estimatedTotal > 0
+        ? `*Estimasi DP (50%):* ${formatRupiah(estimatedDp)}`
+        : null,
+      generalNotes.trim() ? `\n*Catatan Pesanan:* ${generalNotes.trim()}` : null,
+      '',
+      'Mohon informasi ketersediaan, total final + ongkir, serta detail pembayaran (rekening transfer). Terima kasih.',
+    ].filter((line) => line !== null);
+
+    return lines.join('\n');
+  };
+
   const validateFields = () => {
     if (!cartItems.length) {
-      setFormError('Pilih minimal 1 produk dari Marketplace.');
+      setFormError(td.errEmptyCart);
       return false;
     }
     if (!recipientName.trim() || !recipientPhone.trim() || !shippingAddress.trim()) {
-      setFormError('Nama penerima, nomor WhatsApp penerima, dan alamat pengiriman wajib diisi.');
+      setFormError(td.errMissingFields);
       return false;
     }
-    const invalidId = cartItems.some(
-      ({ product }) => !Number.isInteger(Number(product.id)) || Number(product.id) <= 0
-    );
-    if (invalidId) {
-      setFormError('Terdapat produk yang belum sinkron dengan database katalog.');
+    if (!paymentScheme) {
+      setFormError(td.errMissingScheme);
       return false;
     }
     return true;
@@ -142,12 +197,24 @@ export default function OrderSummaryDrawer({
   const handlePreviewWhatsApp = async () => {
     setFormError('');
     if (!validateFields()) return;
+    if (!hasNumericBackendIds) {
+      setWaPreview({
+        message: buildLocalWhatsAppMessage(),
+        estimated_total: estimatedTotal,
+        estimated_dp_amount: estimatedDp,
+      });
+      return;
+    }
     setIsPreviewLoading(true);
     try {
       const res = await ordersApi.whatsappPreview(buildOrderPayload());
       setWaPreview(res?.data || null);
-    } catch (err) {
-      setFormError(err.errors?.[0]?.message || err.message || 'Gagal membuat pratinjau pesan WhatsApp.');
+    } catch {
+      setWaPreview({
+        message: buildLocalWhatsAppMessage(),
+        estimated_total: estimatedTotal,
+        estimated_dp_amount: estimatedDp,
+      });
     } finally {
       setIsPreviewLoading(false);
     }
@@ -160,12 +227,21 @@ export default function OrderSummaryDrawer({
 
     setIsSubmitting(true);
     try {
-      await onSubmitOrder(buildOrderPayload());
+      if (!hasNumericBackendIds) {
+        const message = buildLocalWhatsAppMessage();
+        const waUrl = `https://wa.me/${WORKSHOP_INFO.whatsappNumber}?text=${encodeURIComponent(
+          message
+        )}`;
+        await onSubmitOrder(null, { waUrl, message });
+      } else {
+        await onSubmitOrder(buildOrderPayload());
+      }
       setGeneralNotes('');
+      setPaymentScheme('');
       setWaPreview(null);
     } catch (err) {
       const msg =
-        err.errors?.[0]?.message || err.message || 'Gagal membuat pesanan. Silakan periksa kembali data Anda.';
+        err.errors?.[0]?.message || err.message || td.errSubmitFailed;
       setFormError(msg);
       onNotice?.(msg);
     } finally {
@@ -192,15 +268,15 @@ export default function OrderSummaryDrawer({
             <ShoppingCart className="h-4 w-4 text-amber-300" />
             <div>
               <h3 id="order-summary-drawer-title" className="text-xs font-extrabold">
-                Formulir &amp; Ringkasan Pemesanan
+                {td.title}
               </h3>
-              <p className="mt-0.5 text-[9px] text-white/65">{itemCount} item dipilih</p>
+              <p className="mt-0.5 text-[9px] text-white/65">{td.selectedItems(itemCount)}</p>
             </div>
           </div>
           <button
             type="button"
             disabled={isSubmitting}
-            aria-label="Tutup ringkasan pesanan"
+            aria-label={td.closeAria}
             onClick={onClose}
             className="rounded-lg p-1.5 text-white/75 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
           >
@@ -222,21 +298,21 @@ export default function OrderSummaryDrawer({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-[9px] font-bold text-slate-600">
-                Nama Penerima *
+                {td.recipientName}
                 <span className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
                   <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <input
                     required
                     value={recipientName}
                     onChange={(e) => setRecipientName(e.target.value)}
-                    placeholder="Nama lengkap penerima"
+                    placeholder={td.recipientNamePh}
                     className="w-full text-[10px] font-normal outline-none"
                   />
                 </span>
               </label>
 
               <label className="block text-[9px] font-bold text-slate-600">
-                No. WhatsApp / Telepon Penerima *
+                {td.recipientPhone}
                 <span className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
                   <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <input
@@ -253,27 +329,27 @@ export default function OrderSummaryDrawer({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-[9px] font-bold text-slate-600">
-                Nama Sekolah / Instansi <span className="font-normal text-slate-400">(Opsional)</span>
+                {td.institutionLabel} <span className="font-normal text-slate-400">{td.optional}</span>
                 <span className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
                   <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <input
                     value={institutionName}
                     onChange={(e) => setInstitutionName(e.target.value)}
-                    placeholder="Contoh: SMAN 1 Sleman"
+                    placeholder={td.institutionPh}
                     className="w-full text-[10px] font-normal outline-none"
                   />
                 </span>
               </label>
 
               <label className="block text-[9px] font-bold text-slate-600">
-                Provinsi Tujuan Pengiriman <span className="font-normal text-slate-400">(Opsional)</span>
+                {td.provinceLabel} <span className="font-normal text-slate-400">{td.optional}</span>
                 <span className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <input
                     list="order-province-options"
                     value={shippingProvince}
                     onChange={(e) => setShippingProvince(e.target.value)}
-                    placeholder="Contoh: D.I. Yogyakarta"
+                    placeholder={td.provincePh}
                     className="w-full text-[10px] font-normal outline-none"
                   />
                 </span>
@@ -286,7 +362,7 @@ export default function OrderSummaryDrawer({
             </div>
 
             <label className="block text-[9px] font-bold text-slate-600">
-              Alamat Tujuan Pengiriman *
+              {td.addressLabel}
               <span className="mt-1 flex items-start gap-2 rounded-lg border border-slate-200 px-2.5 py-2">
                 <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                 <textarea
@@ -294,7 +370,7 @@ export default function OrderSummaryDrawer({
                   rows="3"
                   value={shippingAddress}
                   onChange={(e) => setShippingAddress(e.target.value)}
-                  placeholder="Terisi otomatis dari profil pelanggan, dapat diperbarui jika berbeda"
+                  placeholder={td.addressPh}
                   className="w-full resize-y text-[10px] font-normal outline-none"
                 />
               </span>
@@ -302,42 +378,56 @@ export default function OrderSummaryDrawer({
 
             <fieldset>
               <legend className="mb-2 flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
-                <CreditCard className="h-3 w-3" /> Skema Pembayaran *
+                <CreditCard className="h-3 w-3" /> {td.paymentSchemeLegend}
               </legend>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  ['dp_50', 'DP 50% (Pembayaran Awal)'],
-                  ['full_payment', 'Pelunasan Penuh'],
-                ].map(([value, label]) => (
+                  ['dp_50', td.schemeDp, td.schemeDpNote],
+                  ['full_payment', td.schemeFull, td.schemeFullNote],
+                ].map(([value, label, note]) => (
                   <label
                     key={value}
-                    className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-[9px] font-bold ${
+                    className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 transition ${
                       paymentScheme === value
-                        ? 'border-navy-900 bg-blue-50 text-navy-900'
-                        : 'border-slate-200 text-slate-500'
+                        ? 'border-navy-900 bg-blue-50 text-navy-900 ring-1 ring-navy-900/15'
+                        : 'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
                     }`}
                   >
                     <input
                       type="radio"
                       name="paymentScheme"
                       value={value}
+                      required
                       checked={paymentScheme === value}
-                      onChange={() => setPaymentScheme(value)}
-                      className="accent-[#0f2744]"
+                      onChange={() => {
+                        setPaymentScheme(value);
+                        setFormError('');
+                      }}
+                      className="mt-0.5 accent-[#0f2744]"
                     />
-                    {label}
+                    <span className="min-w-0">
+                      <span className="block text-[9px] font-bold leading-snug">{label}</span>
+                      <span className="mt-0.5 block text-[8px] font-normal leading-snug text-slate-400">
+                        {note}
+                      </span>
+                    </span>
                   </label>
                 ))}
               </div>
+              {!paymentScheme && (
+                <p className="mt-1.5 text-[9px] font-medium text-amber-700">
+                  {td.schemePrompt}
+                </p>
+              )}
             </fieldset>
 
             <label className="block text-[9px] font-bold text-slate-600">
-              Catatan Umum Pesanan <span className="font-normal text-slate-400">(Opsional)</span>
+              {td.notesLabel} <span className="font-normal text-slate-400">{td.optional}</span>
               <textarea
                 rows="2"
                 value={generalNotes}
                 onChange={(e) => setGeneralNotes(e.target.value)}
-                placeholder="Contoh: Warna dominan merah-emas, ukuran seragam S (5), M (10), L (5)"
+                placeholder={td.notesPh}
                 className="mt-1 w-full resize-y rounded-lg border border-slate-200 px-2.5 py-2 text-[10px] font-normal outline-none focus:border-navy-700"
               />
             </label>
@@ -346,7 +436,7 @@ export default function OrderSummaryDrawer({
             {waPreview?.message && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
                 <p className="text-[9px] font-extrabold uppercase tracking-wider text-emerald-800">
-                  Pratinjau Redaksi WhatsApp Otomatis (Dari Server)
+                  {td.waPreviewTitle}
                 </p>
                 <pre className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white p-2.5 font-sans text-[10px] leading-relaxed text-slate-700 border border-emerald-100">
                   {waPreview.message}
@@ -359,77 +449,96 @@ export default function OrderSummaryDrawer({
           <div className="flex flex-col border-t border-slate-200 bg-slate-50/70 md:min-h-0 md:border-l md:border-t-0">
             <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                Rincian Produk Dipilih
+                {td.selectedDetailsTitle}
               </span>
               <span className="rounded-full bg-navy-900 px-2 py-0.5 text-[9px] font-bold text-white">
-                {itemCount} item
+                {td.itemsUnit(itemCount)}
               </span>
             </div>
 
             <div className="flex-1 space-y-2.5 p-4 md:overflow-y-auto">
               {cartItems.length ? (
-                cartItems.map(({ product, quantity, customer_notes }) => (
-                  <div
-                    key={product.id}
-                    className="space-y-2 rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-2xs"
-                  >
-                    <div className="flex gap-2.5">
-                      <img src={product.image} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
-                      <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 text-[10px] font-extrabold leading-snug text-navy-900">
-                          {product.title}
-                        </p>
-                        <p className="mt-0.5 text-[9px] text-slate-400">
-                          {product.price !== null && product.price !== undefined
-                            ? `${formatRupiah(product.price)} / ${product.priceUnit}`
-                            : 'Harga Negosiasi'}
-                        </p>
-                        <div className="mt-1.5 flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            aria-label={`Kurangi jumlah ${product.title}`}
-                            onClick={() => onUpdateQuantity(product.id, quantity - 1)}
-                            className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-slate-50"
-                          >
-                            <Minus className="h-2.5 w-2.5" />
-                          </button>
-                          <span className="min-w-5 text-center text-[10px] font-bold text-slate-700">
-                            {quantity}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Tambah jumlah ${product.title}`}
-                            onClick={() => onUpdateQuantity(product.id, quantity + 1)}
-                            className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-slate-50"
-                          >
-                            <Plus className="h-2.5 w-2.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Hapus ${product.title}`}
-                            onClick={() => onRemoveItem(product.id)}
-                            className="ml-auto rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                cartItems.map(({ cartKey, product, quantity, variantLabel, selectedColor, customer_notes }) => {
+                  const key = cartKey || String(product.id);
+                  const locProduct = localizeProduct(product, lang);
+                  const hasUnitPrice = product.price !== null && product.price !== undefined;
+                  return (
+                    <div
+                      key={key}
+                      className="space-y-2 rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-2xs"
+                    >
+                      <div className="flex gap-2.5">
+                        <img src={product.image} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-[10px] font-extrabold leading-snug text-navy-900">
+                            {locProduct.title}
+                          </p>
+                          {(variantLabel || selectedColor) && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {variantLabel && (
+                                <span className="rounded bg-navy-900/5 px-1.5 py-0.5 text-[8px] font-bold text-navy-900">
+                                  {variantLabel}
+                                </span>
+                              )}
+                              {selectedColor && (
+                                <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[8px] font-bold text-amber-800 border border-amber-200/70">
+                                  {selectedColor}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[9px]">
+                            <span className="text-slate-400">
+                              {hasUnitPrice
+                                ? `${formatRupiah(product.price)} / ${locProduct.priceUnit}`
+                                : td.negotiable}
+                            </span>
+                            {hasUnitPrice && quantity > 1 && (
+                              <span className="font-extrabold text-[#996515]">
+                                {formatRupiah(Number(product.price) * quantity)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1.5 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label={td.decreaseAria(locProduct.title)}
+                              onClick={() => onUpdateQuantity(key, quantity - 1)}
+                              className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-slate-50"
+                            >
+                              <Minus className="h-2.5 w-2.5" />
+                            </button>
+                            <span className="min-w-5 text-center text-[10px] font-bold text-slate-700">
+                              {quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={td.increaseAria(locProduct.title)}
+                              onClick={() => onUpdateQuantity(key, quantity + 1)}
+                              className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-slate-50"
+                            >
+                              <Plus className="h-2.5 w-2.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={td.removeAria(locProduct.title)}
+                              onClick={() => onRemoveItem(key)}
+                              className="ml-auto rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
-                    <input
-                      type="text"
-                      value={customer_notes || ''}
-                      onChange={(e) => onUpdateItemNotes?.(product.id, e.target.value)}
-                      placeholder="Catatan item (warna, ukuran, dll) - opsional"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[9px] text-slate-700 outline-none focus:border-navy-700 focus:bg-white"
-                    />
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <div className="flex h-full min-h-[160px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white/80 p-4 text-center">
                   <ShoppingBag className="h-7 w-7 text-slate-300" />
-                  <p className="mt-2 text-[10px] font-semibold text-slate-500">Belum ada produk dipilih</p>
+                  <p className="mt-2 text-[10px] font-semibold text-slate-500">{td.emptyCartTitle}</p>
                   <p className="mt-1 text-[9px] text-slate-400">
-                    Tambahkan produk dari Marketplace untuk menyusun pesanan.
+                    {td.emptyCartDesc}
                   </p>
                 </div>
               )}
@@ -438,24 +547,36 @@ export default function OrderSummaryDrawer({
             <div className="shrink-0 space-y-2.5 border-t border-slate-200 bg-white p-4">
               <div className="space-y-1.5 rounded-xl bg-[#f7f9fc] p-3">
                 <div className="flex items-center justify-between text-[9px]">
-                  <span className="font-semibold text-slate-500">Estimasi Awal</span>
+                  <span className="font-semibold text-slate-500">{td.initialEstimate}</span>
                   <strong className="text-xs font-black text-navy-900">
-                    {estimatedTotal > 0 ? formatRupiah(waPreview?.estimated_total ?? estimatedTotal) : 'Negosiasi'}
+                    {estimatedTotal > 0 ? formatRupiah(waPreview?.estimated_total ?? estimatedTotal) : td.negotiable}
                   </strong>
                 </div>
                 {paymentScheme === 'dp_50' && estimatedTotal > 0 && (
                   <div className="flex items-center justify-between border-t border-slate-200/70 pt-1.5 text-[9px]">
-                    <span className="font-bold text-amber-800">Estimasi DP (50%)</span>
+                    <span className="font-bold text-amber-800">{td.estDpLabel}</span>
                     <strong className="text-xs font-black text-[#996515]">
                       {formatRupiah(waPreview?.estimated_dp_amount ?? estimatedDp)}
                     </strong>
                   </div>
                 )}
+                {paymentScheme === 'full_payment' && estimatedTotal > 0 && (
+                  <div className="flex items-center justify-between border-t border-slate-200/70 pt-1.5 text-[9px]">
+                    <span className="font-bold text-emerald-800">{td.fullPaymentLabel}</span>
+                    <strong className="text-xs font-black text-emerald-700">
+                      {formatRupiah(waPreview?.estimated_total ?? estimatedTotal)}
+                    </strong>
+                  </div>
+                )}
+                {!paymentScheme && (
+                  <div className="flex items-center justify-between border-t border-slate-200/70 pt-1.5 text-[9px]">
+                    <span className="font-semibold text-slate-500">{td.paymentSchemeLegend.replace(' *', '')}</span>
+                    <span className="font-bold text-amber-700">{td.schemeUnselected}</span>
+                  </div>
+                )}
                 <p className="mt-1 flex items-start gap-1.5 pt-1 text-[8px] leading-relaxed text-slate-400">
                   <Info className="mt-0.5 h-3 w-3 shrink-0" />
-                  {hasNegotiableItem
-                    ? 'Terdapat produk dengan harga negosiasi. Harga final disepakati langsung bersama owner via WhatsApp.'
-                    : 'Harga final dan ongkos kirim disepakati bersama owner melalui pesan WhatsApp otomatis.'}
+                  {hasNegotiableItem ? td.negotiableInfo : td.standardInfo}
                 </p>
               </div>
 
@@ -470,7 +591,7 @@ export default function OrderSummaryDrawer({
                 ) : (
                   <Eye className="h-3.5 w-3.5" />
                 )}
-                <span>Pratinjau Redaksi WA</span>
+                <span>{td.previewWaBtn}</span>
               </button>
 
               <button
@@ -481,17 +602,17 @@ export default function OrderSummaryDrawer({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Menyimpan &amp; Membuat Pesan WA...</span>
+                    <span>{td.submittingBtn}</span>
                   </>
                 ) : (
                   <>
                     <MessageCircle className="h-4 w-4" />
-                    <span>Buat Pesanan &amp; Lanjut ke WhatsApp</span>
+                    <span>{td.submitBtn}</span>
                   </>
                 )}
               </button>
               <p className="text-center text-[8px] leading-relaxed text-slate-400">
-                Sistem akan menyimpan pesanan (Order ID) lalu membuka WhatsApp dengan format pesan otomatis.
+                {td.submitNote}
               </p>
             </div>
           </div>

@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import {
   ArrowLeft,
   Bell,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CreditCard,
@@ -11,6 +12,7 @@ import {
   Edit3,
   Eye,
   FileSpreadsheet,
+  Globe,
   Layers,
   Loader2,
   Lock,
@@ -33,12 +35,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { WORKSHOP_INFO } from '../data/mockData';
+import { CATALOG_CATEGORIES, PRODUCTS, WORKSHOP_INFO } from '../data/mockData';
+import { useLanguage } from '../context/LanguageContext';
 import AiChatbot from './AiChatbot';
 import AdminCatalogTab from './AdminCatalogTab';
 import AdminChatbotLogsTab from './AdminChatbotLogsTab';
 import AdminImportModal from './AdminImportModal';
 import AdminTestimonialsTab from './AdminTestimonialsTab';
+import PaginationBar from './PaginationBar';
+import CustomSelect from './CustomSelect';
 import { adminApi, catalogApi, getToken, storeApi } from '../services/api';
 import {
   ORDER_STATUS_LABEL,
@@ -52,11 +57,11 @@ import { INDONESIA_PROVINCES, formatApiError } from '../utils/upload';
 const MONTH_NAMES_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 const ORDER_STATUS_OPTIONS = [
-  { value: 'menunggu_dp', label: 'Menunggu DP' },
-  { value: 'dalam_produksi', label: 'Dalam Produksi' },
-  { value: 'siap_kirim', label: 'Siap Kirim' },
-  { value: 'selesai', label: 'Selesai' },
-  { value: 'dibatalkan', label: 'Dibatalkan' },
+  { value: 'menunggu_dp', label: 'Menunggu DP', dotClass: 'bg-amber-500' },
+  { value: 'dalam_produksi', label: 'Dalam Produksi', dotClass: 'bg-blue-500' },
+  { value: 'siap_kirim', label: 'Siap Kirim', dotClass: 'bg-indigo-500' },
+  { value: 'selesai', label: 'Selesai', dotClass: 'bg-emerald-500' },
+  { value: 'dibatalkan', label: 'Dibatalkan', dotClass: 'bg-rose-500' },
 ];
 
 const PAYMENT_TYPE_OPTIONS = [
@@ -156,7 +161,11 @@ export default function AdminDashboard({
   const [txPage, setTxPage] = useState(1);
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [selectedTransaction, setSelectedTransaction] = useState(null);
+  const { lang, setLang, t } = useLanguage();
+  const ta = t.admin;
+  const statusLabels = t.customer.statusLabels;
   const notifRef = useRef(null);
+  const [showLockConfirm, setShowLockConfirm] = useState(false);
 
   // Live BE Data States
   const [isLoadingData, setIsLoadingData] = useState(false);
@@ -171,8 +180,8 @@ export default function AdminDashboard({
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [transactions, setTransactions] = useState([]);
-  const [catalogProducts, setCatalogProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [catalogProducts, setCatalogProducts] = useState(PRODUCTS);
+  const [categories, setCategories] = useState(CATALOG_CATEGORIES);
   const [detailCustomer, setDetailCustomer] = useState(null);
   const [isLoadingCustomerDetail, setIsLoadingCustomerDetail] = useState(false);
   const [repeatingOrderId, setRepeatingOrderId] = useState(null);
@@ -180,8 +189,15 @@ export default function AdminDashboard({
 
   // Filters & Search
   const [customerSearch, setCustomerSearch] = useState('');
+  const [customerPage, setCustomerPage] = useState(1);
   const [orderStatusFilter, setOrderStatusFilter] = useState('Semua');
   const [orderSearch, setOrderSearch] = useState('');
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [expandedOrderIds, setExpandedOrderIds] = useState({});
+
+  const toggleOrderExpanded = (orderId) => {
+    setExpandedOrderIds((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
+  };
 
   // Modal Tambah / Edit Pelanggan
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
@@ -268,7 +284,7 @@ export default function AdminDashboard({
         adminApi.getPayments({ page: 1, limit: 100 }),
         adminApi.getSalesSummary(),
         adminApi.getSalesTrend({ interval: 'month' }),
-        adminApi.getTopProducts({ limit: 5, by: topProductsBy }),
+        adminApi.getTopProducts({ limit: 25, by: topProductsBy }),
         catalogApi.getProducts({ limit: 100 }),
         catalogApi.getCategories(),
         adminApi.getNotifications({ unread_only: false, page: 1, limit: 20 }),
@@ -326,7 +342,7 @@ export default function AdminDashboard({
     if (!getToken()) return;
     setIsLoadingTopProducts(true);
     try {
-      const res = await adminApi.getTopProducts({ limit: 5, by });
+      const res = await adminApi.getTopProducts({ limit: 25, by });
       if (res?.data) {
         setTopProductsRaw(normalizeTopProducts(res.data));
       }
@@ -527,24 +543,24 @@ export default function AdminDashboard({
         map.set(key, prev);
       });
     });
-    return Array.from(map.values())
-      .sort((a, b) => (topProductsBy === 'revenue' ? b.revenue - a.revenue : b.quantity - a.quantity))
-      .slice(0, 5);
+    return Array.from(map.values()).sort((a, b) =>
+      topProductsBy === 'revenue' ? b.revenue - a.revenue : b.quantity - a.quantity
+    );
   }, [topProductsRaw, nonCancelledOrders, topProductsBy]);
 
   const ADMIN_NAVIGATION = [
-    { id: 'ringkasan', label: 'Ringkasan Bisnis', icon: TrendingUp },
-    { id: 'pelanggan', label: 'Profil Pelanggan', icon: Users },
-    { id: 'katalog', label: 'Manajemen Katalog', icon: Layers },
+    { id: 'ringkasan', label: ta.nav.ringkasan, icon: TrendingUp },
+    { id: 'pelanggan', label: ta.nav.pelanggan, icon: Users },
+    { id: 'katalog', label: ta.nav.katalog, icon: Layers },
     {
       id: 'pesanan',
-      label: 'Manajemen Pesanan',
+      label: ta.nav.pesanan,
       icon: Package,
-      badge: pendingDpCount > 0 ? `${pendingDpCount} Baru` : null,
+      badge: pendingDpCount > 0 ? ta.newBadge(pendingDpCount) : null,
     },
-    { id: 'testimoni', label: 'Manajemen Testimoni', icon: Star },
-    { id: 'rekapitulasi', label: 'Rekap Penjualan', icon: DollarSign },
-    { id: 'chatbot-logs', label: 'Log Chatbot AI', icon: MessageSquareText },
+    { id: 'testimoni', label: ta.nav.testimoni, icon: Star },
+    { id: 'rekapitulasi', label: ta.nav.rekapitulasi, icon: DollarSign },
+    { id: 'chatbot-logs', label: ta.nav['chatbot-logs'], icon: MessageSquareText },
   ];
   const activeNavIndex = Math.max(
     0,
@@ -583,7 +599,27 @@ export default function AdminDashboard({
     });
   }, [orders, orderStatusFilter, orderSearch]);
 
-  // Pagination for Payments / Transactions
+  // Pagination for Customers, Orders, and Payments / Transactions
+  const CUSTOMERS_PER_PAGE = 10;
+  const safeCustomerPage = Math.min(
+    customerPage,
+    Math.max(1, Math.ceil(filteredCustomers.length / CUSTOMERS_PER_PAGE))
+  );
+  const paginatedCustomers = useMemo(() => {
+    const start = (safeCustomerPage - 1) * CUSTOMERS_PER_PAGE;
+    return filteredCustomers.slice(start, start + CUSTOMERS_PER_PAGE);
+  }, [filteredCustomers, safeCustomerPage]);
+
+  const ORDERS_PER_PAGE = 10;
+  const safeOrdersPage = Math.min(
+    ordersPage,
+    Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE))
+  );
+  const paginatedOrders = useMemo(() => {
+    const start = (safeOrdersPage - 1) * ORDERS_PER_PAGE;
+    return filteredOrders.slice(start, start + ORDERS_PER_PAGE);
+  }, [filteredOrders, safeOrdersPage]);
+
   const TX_PER_PAGE = 10;
   const totalTxPages = Math.max(1, Math.ceil(transactions.length / TX_PER_PAGE));
   const safeTxPage = Math.min(txPage, totalTxPages);
@@ -1076,19 +1112,32 @@ export default function AdminDashboard({
     XLSX.writeFile(workbook, `Rekapitulasi_Penjualan_Marching_Pose_${dateTag}.xlsx`);
   };
 
+  const isFixedViewportTab = [
+    'ringkasan',
+    'pelanggan',
+    'katalog',
+    'pesanan',
+    'testimoni',
+    'rekapitulasi',
+    'chatbot-logs',
+  ].includes(activeTab);
+
   return (
-    <div className="min-h-screen bg-[#f6f8fb] print:bg-white font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#f2f5fa] print:h-auto print:overflow-visible print:bg-white font-sans text-slate-800 selection:bg-amber-100 selection:text-amber-900">
       {/* Desktop Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-navy-700 bg-navy-900 py-5 text-white transition-all duration-300 lg:flex print:hidden ${
-          isSidebarOpen ? 'w-64 px-4' : 'w-20 px-3'
+        className={`fixed bottom-3 left-3 top-3 z-30 hidden flex-col rounded-[26px] border border-navy-700/80 bg-navy-900 py-5 text-white shadow-[0_14px_38px_rgba(7,21,39,0.2)] transition-all duration-300 min-[660px]:flex print:hidden ${
+          isSidebarOpen
+            ? 'w-52 px-3 xl:w-64 xl:px-4'
+            : 'w-[72px] px-2.5 xl:w-20 xl:px-3'
         }`}
       >
         <button
           type="button"
           onClick={() => setIsSidebarOpen((open) => !open)}
-          aria-label={isSidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
-          className="absolute -right-3 top-6 z-40 flex h-6 w-6 items-center justify-center rounded-full border border-gold-400 bg-gold-400 text-navy-900 shadow-sm transition hover:bg-gold-300"
+          aria-label={isSidebarOpen ? ta.closeSidebar : ta.openSidebar}
+          title={isSidebarOpen ? ta.closeSidebar : ta.openSidebar}
+          className="absolute -right-3 top-7 z-40 flex h-6 w-6 items-center justify-center rounded-full border border-gold-400 bg-gold-400 text-navy-900 shadow-md transition hover:scale-105 hover:bg-gold-300"
         >
           {isSidebarOpen ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         </button>
@@ -1096,34 +1145,37 @@ export default function AdminDashboard({
         <button
           type="button"
           onClick={() => onNavigate('landing')}
-          className={`mb-8 flex items-center gap-3 text-left ${isSidebarOpen ? 'px-2' : 'justify-center px-0'}`}
+          className={`group mb-7 flex items-center gap-2.5 text-left xl:mb-8 xl:gap-3 ${isSidebarOpen ? 'px-1' : 'justify-center px-0'}`}
         >
-          <img
-            src="/logo.jpg"
-            alt="Marching Pose"
-            className="h-10 w-10 shrink-0 rounded-xl border-2 border-gold-400 object-cover"
-          />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-0.5 shadow-sm ring-2 ring-amber-400/70 transition-transform group-hover:scale-105 xl:h-10 xl:w-10">
+            <img
+              src="/logo.jpg"
+              alt="Marching Pose Logo"
+              className="h-full w-full rounded-full object-cover"
+            />
+          </span>
           {isSidebarOpen && (
             <span className="min-w-0">
-              <strong className="block truncate text-sm font-extrabold text-white">Marching Pose</strong>
-              <small className="block text-[10px] font-bold uppercase leading-tight tracking-wider text-gold-300">
-                Portal Admin
-                <span className="block">Yogyakarta</span>
+              <strong className="block truncate text-xs font-extrabold uppercase leading-tight tracking-wide text-white xl:text-sm">
+                Marching Pose
+              </strong>
+              <small className="mt-0.5 block truncate text-[8px] font-bold uppercase tracking-[0.12em] text-amber-300 xl:text-[9px] xl:tracking-[0.14em]">
+                All About Marching
               </small>
             </span>
           )}
         </button>
 
         {isSidebarOpen && (
-          <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
-            Menu Admin
+          <p className="mb-2.5 px-3.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+            {ta.menuHeading}
           </p>
         )}
         <nav className="relative flex flex-col gap-1.5">
           <span
             aria-hidden="true"
             style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
-            className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-full bg-[#996515] shadow-md shadow-black/15 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           />
           {ADMIN_NAVIGATION.map(({ id, label, icon: Icon, badge }) => (
             <button
@@ -1131,8 +1183,8 @@ export default function AdminDashboard({
               type="button"
               title={!isSidebarOpen ? label : undefined}
               onClick={() => setActiveTab(id)}
-              className={`relative z-10 flex h-10 w-full items-center rounded-xl text-left text-xs font-bold transition-colors duration-200 ${
-                isSidebarOpen ? 'gap-2.5 px-3' : 'justify-center px-0'
+              className={`relative z-10 flex h-10 w-full items-center rounded-full text-left text-xs font-bold transition-colors duration-200 ${
+                isSidebarOpen ? 'gap-2.5 px-3.5' : 'justify-center px-0'
               } ${
                 activeTab === id
                   ? 'text-white'
@@ -1161,23 +1213,23 @@ export default function AdminDashboard({
             }`}
           >
             <div
-              title={!isSidebarOpen ? 'Ibu Nur Herwiyanti (Pemilik)' : undefined}
+              title={!isSidebarOpen ? `${ta.ownerName} (${ta.ownerRole})` : undefined}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-400 text-sm font-extrabold text-navy-900"
             >
               NH
             </div>
             {isSidebarOpen && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-extrabold text-white">Ibu Nur Herwiyanti</p>
-                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">Pemilik / Admin</p>
+                <p className="truncate text-xs font-extrabold text-white">{ta.ownerName}</p>
+                <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{ta.ownerRole}</p>
               </div>
             )}
             <button
               type="button"
-              onClick={onLockPanel}
-              aria-label="Kunci Panel"
-              title="Kunci Panel"
-              className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-300"
+              onClick={() => setShowLockConfirm(true)}
+              aria-label={ta.lockPanel}
+              title={ta.lockPanel}
+              className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-amber-400/20 hover:text-amber-300"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -1188,46 +1240,56 @@ export default function AdminDashboard({
       {/* Mobile Sidebar */}
       {isMobileSidebarOpen && (
         <div
-          className="fixed inset-0 z-40 flex bg-slate-950/50 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 flex bg-slate-950/50 backdrop-blur-xs min-[660px]:hidden"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setIsMobileSidebarOpen(false);
           }}
         >
-          <aside className="flex h-full w-64 flex-col border-r border-navy-700 bg-navy-900 px-4 py-5 text-white shadow-2xl">
+          <aside className="m-2.5 flex h-[calc(100%-1.25rem)] w-64 flex-col rounded-[26px] border border-navy-700/80 bg-navy-900 px-4 py-5 text-white shadow-2xl">
             <div className="mb-6 flex items-center justify-between px-1">
-              <div className="flex items-center gap-2.5">
-                <img
-                  src="/logo.jpg"
-                  alt="Marching Pose"
-                  className="h-9 w-9 rounded-xl border-2 border-gold-400 object-cover"
-                />
-                <span>
-                  <strong className="block text-sm font-extrabold text-white">Marching Pose</strong>
-                  <small className="block text-[9px] font-bold uppercase leading-tight tracking-wider text-gold-300">
-                    Portal Admin
-                    <span className="block">Yogyakarta</span>
-                  </small>
-                </span>
-              </div>
               <button
                 type="button"
-                aria-label="Tutup menu"
+                onClick={() => {
+                  setIsMobileSidebarOpen(false);
+                  onNavigate('landing');
+                }}
+                className="group flex items-center gap-2.5 text-left"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-0.5 shadow-sm ring-2 ring-amber-400/70">
+                  <img
+                    src="/logo.jpg"
+                    alt="Marching Pose Logo"
+                    className="h-full w-full rounded-full object-cover"
+                  />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-sm font-extrabold uppercase leading-tight tracking-wide text-white">
+                    Marching Pose
+                  </strong>
+                  <small className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.14em] text-amber-300">
+                    All About Marching
+                  </small>
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={ta.closeMenu}
                 onClick={() => setIsMobileSidebarOpen(false)}
-                className="rounded-lg p-1.5 text-slate-300 hover:bg-navy-800 hover:text-white"
+                className="rounded-full p-1.5 text-slate-300 hover:bg-navy-800 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
-              Menu Admin
+            <p className="mb-2.5 px-3.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-400">
+              {ta.menuHeading}
             </p>
             <nav className="relative flex flex-col gap-1.5">
               <span
                 aria-hidden="true"
                 style={{ transform: `translateY(calc(${activeNavIndex} * (2.5rem + 0.375rem)))` }}
-                className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-xl bg-[#996515] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                className="pointer-events-none absolute inset-x-0 top-0 h-10 rounded-full bg-[#996515] shadow-md shadow-black/15 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               />
               {ADMIN_NAVIGATION.map(({ id, label, icon: Icon, badge }) => (
                 <button
@@ -1237,7 +1299,7 @@ export default function AdminDashboard({
                     setActiveTab(id);
                     setIsMobileSidebarOpen(false);
                   }}
-                  className={`relative z-10 flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-bold transition-colors duration-200 ${
+                  className={`relative z-10 flex h-10 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-xs font-bold transition-colors duration-200 ${
                     activeTab === id
                       ? 'text-white'
                       : 'text-slate-200 hover:bg-navy-800/70 hover:text-white'
@@ -1260,17 +1322,17 @@ export default function AdminDashboard({
                   NH
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-extrabold text-white">Ibu Nur Herwiyanti</p>
-                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">Pemilik / Admin</p>
+                  <p className="truncate text-xs font-extrabold text-white">{ta.ownerName}</p>
+                  <p className="mt-0.5 truncate text-[10px] font-medium text-slate-300">{ta.ownerRole}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     setIsMobileSidebarOpen(false);
-                    onLockPanel();
+                    setShowLockConfirm(true);
                   }}
-                  aria-label="Kunci Panel"
-                  className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-300"
+                  aria-label={ta.lockPanel}
+                  className="shrink-0 rounded-lg p-1.5 text-slate-300 transition hover:bg-amber-400/20 hover:text-amber-300"
                 >
                   <LogOut className="h-4 w-4" />
                 </button>
@@ -1282,308 +1344,356 @@ export default function AdminDashboard({
 
       {/* Main Content */}
       <div
-        className={`flex min-h-screen flex-col transition-all duration-300 print:pl-0 ${
-          isSidebarOpen ? 'lg:pl-64' : 'lg:pl-20'
+        className={`flex min-h-screen lg:h-screen lg:overflow-hidden flex-col pt-3 transition-all duration-300 print:h-auto print:overflow-visible print:pl-0 print:pt-0 ${
+          isSidebarOpen
+            ? 'min-[660px]:pl-[14rem] xl:pl-[17.5rem]'
+            : 'min-[660px]:pl-[5.5rem] xl:pl-[6.5rem]'
         }`}
       >
-        <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md sm:px-7 print:hidden">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIsMobileSidebarOpen(true)}
-                aria-label="Buka menu sidebar"
-                className="inline-flex rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-50 hover:text-navy-900 lg:hidden"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-              <div>
-                <p className="text-[10px] font-semibold text-slate-400">
-                  Portal Admin / {ADMIN_NAVIGATION.find((n) => n.id === activeTab)?.label}
-                </p>
-                <h2 className="truncate text-sm font-extrabold text-navy-900 sm:text-base">
-                  Dashboard Admin &mdash; Ibu Nur Herwiyanti
-                </h2>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {healthStatus && (
-                <span
-                  title={`API: ${healthStatus.status || 'ok'} · Database: ${healthStatus.database || 'up'}`}
-                  className={`hidden xl:inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
-                    healthStatus.status === 'ok' && healthStatus.database === 'up'
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                      : 'border-rose-200 bg-rose-50 text-rose-700'
-                  }`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      healthStatus.status === 'ok' && healthStatus.database === 'up'
-                        ? 'bg-emerald-500 animate-pulse'
-                        : 'bg-rose-500'
-                    }`}
-                  />
-                  {healthStatus.status === 'ok' && healthStatus.database === 'up'
-                    ? 'Server & DB Aktif'
-                    : 'Koneksi Terganggu'}
-                </span>
-              )}
-
-              <button
-                type="button"
-                onClick={loadAllAdminData}
-                disabled={isLoadingData}
-                title="Muat ulang data dari server"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isLoadingData ? 'animate-spin' : ''}`} />
-                <span className="hidden md:inline">Segarkan</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('landing')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Kembali ke Beranda</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onLockPanel}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gold-200 bg-gold-50 px-3 py-1.5 text-xs font-bold text-[#996515] transition hover:bg-gold-100"
-              >
-                <LogOut className="h-3.5 w-3.5 rotate-180" />
-                <span className="hidden sm:inline">Kunci Panel</span>
-              </button>
-
-              <div className="relative" ref={notifRef}>
+        <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col px-3 sm:px-5 xl:px-6 print:px-0">
+          <header className="shrink-0 z-20 rounded-2xl border border-slate-200/80 bg-white/95 px-3.5 py-2.5 shadow-sm shadow-slate-200/60 backdrop-blur-md sm:px-5 sm:py-3 print:hidden">
+            <div className="flex items-center justify-between gap-2.5 sm:gap-4">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setIsNotifOpen((open) => !open)}
-                  aria-label="Notifikasi Pesanan"
-                  className="relative rounded-xl border border-slate-200 bg-slate-50 p-2 text-navy-900 transition hover:bg-slate-100"
+                  onClick={() => setIsMobileSidebarOpen(true)}
+                  aria-label={ta.openSidebarMenu}
+                  className="inline-flex rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-50 hover:text-navy-900 min-[660px]:hidden"
                 >
-                  <Bell className="h-4 w-4" />
-                  {unreadNotifsCount > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white">
-                      {unreadNotifsCount}
-                    </span>
-                  )}
+                  <Menu className="h-4 w-4" />
+                </button>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 p-0.5 shadow-xs ring-2 ring-amber-400/70 min-[660px]:hidden">
+                  <img src="/logo.jpg" alt="Marching Pose Logo" className="h-full w-full rounded-full object-cover" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-extrabold text-navy-900 sm:text-base">
+                    {activeTab === 'ringkasan'
+                      ? `${ta.dashboardTitle} — ${ta.ownerName}`
+                      : ADMIN_NAVIGATION.find((n) => n.id === activeTab)?.label || ta.dashboardTitle}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <div
+                  className="inline-flex h-9 items-center rounded-full border border-slate-200 bg-slate-50 px-1 shadow-2xs"
+                  role="group"
+                  aria-label="Language switcher"
+                >
+                  <Globe className="ml-1 mr-1 hidden h-3.5 w-3.5 text-amber-600 xl:block" />
+                  <button
+                    type="button"
+                    onClick={() => setLang('id')}
+                    className={`inline-flex h-7 items-center justify-center rounded-full px-2.5 text-[10px] font-bold transition-all ${
+                      lang === 'id'
+                        ? 'bg-[#071527] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    ID
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`inline-flex h-7 items-center justify-center rounded-full px-2.5 text-[10px] font-bold transition-all ${
+                      lang === 'en'
+                        ? 'bg-[#071527] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+
+                {healthStatus && (
+                  <span
+                    title={`API: ${healthStatus.status || 'ok'} · Database: ${healthStatus.database || 'up'}`}
+                    className={`hidden 2xl:inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-bold ${
+                      healthStatus.status === 'ok' && healthStatus.database === 'up'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-rose-200 bg-rose-50 text-rose-700'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        healthStatus.status === 'ok' && healthStatus.database === 'up'
+                          ? 'bg-emerald-500 animate-pulse'
+                          : 'bg-rose-500'
+                      }`}
+                    />
+                    {healthStatus.status === 'ok' && healthStatus.database === 'up'
+                      ? ta.serverOnline
+                      : ta.serverOffline}
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={loadAllAdminData}
+                  disabled={isLoadingData}
+                  title={ta.refreshTitle}
+                  className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-60 xl:w-auto xl:px-3"
+                >
+                  <RefreshCw className={`h-4 w-4 shrink-0 ${isLoadingData ? 'animate-spin' : ''}`} />
+                  <span className="hidden xl:inline">{ta.refresh}</span>
                 </button>
 
-                {isNotifOpen && (
-                  <div className="absolute right-0 mt-2 z-50 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-slate-100 bg-navy-900 px-4 py-3 text-white">
-                      <div className="flex items-center gap-2">
-                        <Bell className="h-4 w-4 text-gold-300" />
-                        <h3 className="text-xs font-extrabold">Notifikasi Pesanan Masuk</h3>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('landing')}
+                  title={ta.backHome}
+                  className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900 lg:w-auto lg:px-3"
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0 text-slate-500" />
+                  <span className="hidden lg:inline">{ta.backHome}</span>
+                </button>
+
+                <div className="relative" ref={notifRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsNotifOpen((open) => !open)}
+                    aria-label={ta.notifs.aria}
+                    className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-navy-900 transition hover:bg-slate-100"
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unreadNotifsCount > 0 && (
+                      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold text-white">
+                        {unreadNotifsCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {isNotifOpen && (
+                    <div className="absolute right-0 mt-2 z-50 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+                      <div className="flex items-center justify-between border-b border-slate-100 bg-navy-900 px-4 py-3 text-white">
+                        <div className="flex items-center gap-2">
+                          <Bell className="h-4 w-4 text-gold-300" />
+                          <h3 className="text-xs font-extrabold">{ta.notifs.title}</h3>
+                        </div>
+                        {unreadNotifsCount > 0 && (
+                          <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                            {ta.newBadge(unreadNotifsCount)}
+                          </span>
+                        )}
                       </div>
-                      {unreadNotifsCount > 0 && (
-                        <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                          {unreadNotifsCount} Baru
-                        </span>
-                      )}
-                    </div>
 
-                    <div className="max-h-80 overflow-y-auto p-3 space-y-2.5 bg-slate-50/70">
-                      {notifications.length > 0 ? (
-                        notifications.map((notif) => {
-                          const isUnread = !notif.is_read && !notif.read_at;
-                          const timeLabel = notif.created_at
-                            ? new Date(notif.created_at).toLocaleString('id-ID', {
-                                day: 'numeric',
-                                month: 'short',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })
-                            : 'Baru';
-                          return (
-                            <button
-                              key={notif.id}
-                              type="button"
-                              onClick={() => handleNotificationClick(notif)}
-                              className={`w-full text-left p-3 rounded-xl border transition-all text-xs space-y-1 hover:border-amber-400 ${
-                                isUnread
-                                  ? 'bg-amber-50/80 border-amber-300'
-                                  : 'bg-white border-slate-200/80'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                                  {isUnread && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>}
-                                  {notif.title || (notif.order_code ? `Pesanan ${notif.order_code}` : 'Notifikasi Pesanan')}
-                                </span>
-                                <span className="text-[10px] text-slate-400 shrink-0">{timeLabel}</span>
-                              </div>
-                              <p className="text-slate-600 leading-relaxed text-[11px]">
-                                {notif.message || notif.body || notif.desc || ''}
-                              </p>
-                            </button>
-                          );
-                        })
-                      ) : (
-                        <p className="py-6 text-center text-xs text-slate-400">
-                          Belum ada notifikasi pesanan masuk.
-                        </p>
-                      )}
-                    </div>
+                      <div className="max-h-80 overflow-y-auto p-3 space-y-2.5 bg-slate-50/70">
+                        {notifications.length > 0 ? (
+                          notifications.map((notif) => {
+                            const isUnread = !notif.is_read && !notif.read_at;
+                            const timeLabel = notif.created_at
+                              ? new Date(notif.created_at).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : ta.notifs.newLabel;
+                            return (
+                              <button
+                                key={notif.id}
+                                type="button"
+                                onClick={() => handleNotificationClick(notif)}
+                                className={`w-full text-left p-3 rounded-xl border transition-all text-xs space-y-1 hover:border-amber-400 ${
+                                  isUnread
+                                    ? 'bg-amber-50/80 border-amber-300'
+                                    : 'bg-white border-slate-200/80'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                                    {isUnread && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>}
+                                    {notif.title || (notif.order_code ? `${notif.order_code}` : ta.notifs.fallbackTitle)}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 shrink-0">{timeLabel}</span>
+                                </div>
+                                <p className="text-slate-600 leading-relaxed text-[11px]">
+                                  {notif.message || notif.body || notif.desc || ''}
+                                </p>
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <p className="py-6 text-center text-xs text-slate-400">
+                            {ta.notifs.empty}
+                          </p>
+                        )}
+                      </div>
 
-                    <div className="flex items-center justify-between border-t border-slate-100 bg-white px-4 py-2.5 text-[11px]">
-                      <button
-                        type="button"
-                        disabled={isMarkingAllNotifs || unreadNotifsCount === 0}
-                        onClick={handleMarkAllNotificationsRead}
-                        className="font-bold text-[#996515] hover:underline disabled:opacity-50 disabled:no-underline"
-                      >
-                        {isMarkingAllNotifs ? 'Memproses...' : 'Tandai semua dibaca'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('pesanan');
-                          setOrderStatusFilter('menunggu_dp');
-                          setIsNotifOpen(false);
-                        }}
-                        className="font-bold text-navy-900 hover:underline"
-                      >
-                        Buka Pesanan Masuk &rarr;
-                      </button>
+                      <div className="flex items-center justify-between border-t border-slate-100 bg-white px-4 py-2.5 text-[11px]">
+                        <button
+                          type="button"
+                          disabled={isMarkingAllNotifs || unreadNotifsCount === 0}
+                          onClick={handleMarkAllNotificationsRead}
+                          className="font-bold text-[#996515] hover:underline disabled:opacity-50 disabled:no-underline"
+                        >
+                          {isMarkingAllNotifs ? ta.notifs.processing : ta.notifs.markAllRead}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('pesanan');
+                            setOrderStatusFilter('menunggu_dp');
+                            setIsNotifOpen(false);
+                          }}
+                          className="font-bold text-navy-900 hover:underline"
+                        >
+                          {ta.notifs.openOrders} &rarr;
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        <main className="flex-1 w-full px-4 sm:px-7 py-6 space-y-6 print:p-0">
+          <nav className="mt-3 flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-2xs min-[660px]:hidden print:hidden">
+            {ADMIN_NAVIGATION.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[10px] font-bold transition ${
+                  activeTab === id ? 'bg-navy-900 text-white shadow-xs' : 'text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          <main
+            className={`flex-1 min-h-0 min-w-0 w-full py-3.5 sm:py-4 print:overflow-visible print:p-0 ${
+              isFixedViewportTab
+                ? 'flex flex-col overflow-y-auto lg:overflow-hidden'
+                : 'overflow-y-auto space-y-6 pr-0.5'
+            }`}
+          >
           {/* TAB 1: RINGKASAN PERFORMA BISNIS */}
           {activeTab === 'ringkasan' && (
-            <div className="space-y-6 animate-fadeIn">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex flex-1 min-h-0 flex-col gap-4 animate-fadeIn">
+              <div className="shrink-0 grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <button
                   type="button"
                   onClick={() => setActiveTab('pelanggan')}
-                  className="w-full text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5 group"
+                  className="w-full min-w-0 text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between gap-3 cursor-pointer transition-all hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5 group"
                 >
-                  <div>
-                    <span className="text-xs text-slate-500 font-semibold block">Profil Pelanggan</span>
-                    <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
-                      {customers.length} Pelanggan
+                  <div className="min-w-0">
+                    <span className="text-xs text-slate-500 font-semibold block">{ta.overview.customersCard}</span>
+                    <span className="text-lg sm:text-xl 2xl:text-2xl font-black text-slate-900 mt-1 block truncate tabular-nums">
+                      {ta.overview.customersCount(customers.length)}
                     </span>
                     <span className="text-[11px] text-emerald-700 font-bold flex items-center gap-1 mt-1">
-                      <span>Lihat data pelanggan &amp; instansi</span>
-                      <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                      <span className="truncate">{ta.overview.customersSub}</span>
+                      <ChevronRight className="w-3 h-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </div>
-                  <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                    <Users className="w-6 h-6 text-emerald-600" />
+                  <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5 text-emerald-600" />
                   </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab('pesanan')}
-                  className="w-full text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-blue-400 hover:shadow-md hover:-translate-y-0.5 group"
+                  className="w-full min-w-0 text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between gap-3 cursor-pointer transition-all hover:border-blue-400 hover:shadow-md hover:-translate-y-0.5 group"
                 >
-                  <div>
-                    <span className="text-xs text-slate-500 font-semibold block">Manajemen Pesanan</span>
-                    <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
-                      {activeOrdersCount} Pesanan Aktif
+                  <div className="min-w-0">
+                    <span className="text-xs text-slate-500 font-semibold block">{ta.overview.ordersCard}</span>
+                    <span className="text-lg sm:text-xl 2xl:text-2xl font-black text-slate-900 mt-1 block truncate tabular-nums">
+                      {ta.overview.activeOrdersCount(activeOrdersCount)}
                     </span>
                     <span className="text-[11px] text-blue-700 font-bold flex items-center gap-1 mt-1">
-                      <span>
-                        {inProductionCount} dalam produksi &middot; {pendingDpCount} menunggu DP
+                      <span className="truncate">
+                        {ta.overview.ordersSub(inProductionCount, pendingDpCount)}
                       </span>
-                      <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                      <ChevronRight className="w-3 h-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </div>
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <Package className="w-6 h-6 text-blue-600" />
+                  <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Package className="w-5 h-5 text-blue-600" />
                   </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab('rekapitulasi')}
-                  className="w-full text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5 group"
+                  className="w-full min-w-0 text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between gap-3 cursor-pointer transition-all hover:border-amber-400 hover:shadow-md hover:-translate-y-0.5 group"
                 >
-                  <div>
-                    <span className="text-xs text-slate-500 font-semibold block">Rekap Penjualan</span>
-                    <span className="text-xl sm:text-2xl font-black text-slate-900 mt-1 block">
+                  <div className="min-w-0">
+                    <span className="text-xs text-slate-500 font-semibold block">{ta.overview.salesCard}</span>
+                    <span className="text-lg sm:text-xl 2xl:text-2xl font-black text-slate-900 mt-1 block truncate tabular-nums">
                       {formatRupiah(totalOmzet)}
                     </span>
                     <span className="text-[11px] text-[#996515] font-bold flex items-center gap-1 mt-1">
-                      <span>Diterima: {formatRupiah(totalPaymentsReceived)}</span>
-                      <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                      <span className="truncate">{ta.overview.receivedPrefix} {formatRupiah(totalPaymentsReceived)}</span>
+                      <ChevronRight className="w-3 h-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </div>
-                  <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                    <DollarSign className="w-6 h-6 text-amber-600" />
+                  <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                    <DollarSign className="w-5 h-5 text-amber-600" />
                   </div>
                 </button>
               </div>
 
               {/* Monthly Sales Chart from BE */}
-              <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.7fr)] gap-5">
-                <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.7fr)] gap-4">
+                <div className="flex min-h-0 flex-col bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-4 overflow-hidden">
+                  <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                     <div>
                       <h3 className="text-base font-extrabold text-slate-900">
-                        Grafik Penjualan Bulanan ({selectedYear})
+                        {ta.overview.chartTitle(selectedYear)}
                       </h3>
                       <p className="text-xs text-slate-500">
-                        Data omzet &amp; pesanan bulanan langsung dari server Marching Pose.
+                        {ta.overview.chartSubtitle}
                       </p>
                     </div>
 
-                    <select
-                      aria-label="Pilih Tahun Grafik"
+                    <CustomSelect
+                      ariaLabel={ta.overview.chartTitle(selectedYear)}
                       value={selectedYear}
-                      onChange={(e) => setSelectedYear(Number(e.target.value))}
-                      className="rounded-xl border border-navy-700 bg-navy-900 px-4 py-2 text-xs font-extrabold text-white outline-none cursor-pointer shadow-2xs"
-                    >
-                      {availableYears.map((yr) => (
-                        <option key={yr} value={yr}>
-                          Tahun {yr}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setSelectedYear(Number(val))}
+                      align="right"
+                      options={availableYears.map((yr) => ({
+                        value: yr,
+                        label: ta.overview.yearLabel(yr),
+                      }))}
+                      triggerClassName="rounded-xl border border-navy-700 bg-navy-900 px-3.5 py-2 text-xs font-extrabold text-white shadow-2xs hover:bg-navy-800"
+                    />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="rounded-2xl border border-blue-200/80 bg-blue-50/60 p-3.5">
+                  <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="rounded-2xl border border-blue-200/80 bg-blue-50/60 p-3">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800">
-                        Pesanan Tahun {selectedYear}
+                        {ta.overview.yearOrders(selectedYear)}
                       </span>
-                      <p className="mt-1 text-base font-black text-blue-950">{yearTotalOrders} Pesanan</p>
+                      <p className="mt-1 text-base font-black text-blue-950">{ta.overview.ordersUnit(yearTotalOrders)}</p>
                     </div>
-                    <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5">
+                    <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">
-                        Omzet Tahun {selectedYear}
+                        {ta.overview.yearRevenue(selectedYear)}
                       </span>
                       <p className="mt-1 text-base font-black text-amber-950">{formatRupiah(yearTotalOmzet)}</p>
                     </div>
-                    <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3.5">
+                    <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                        Rata-Rata / Bulan
+                        {ta.overview.avgMonth}
                       </span>
                       <p className="mt-1 text-base font-black text-emerald-950">{formatRupiah(yearAvgOmzet)}</p>
                     </div>
                   </div>
 
-                  <div className="relative pt-8">
-                    <div className="pointer-events-none absolute inset-x-0 top-8 bottom-7 flex flex-col justify-between">
+                  <div className="relative flex-1 min-h-[190px] pt-6">
+                    <div className="pointer-events-none absolute inset-x-0 top-6 bottom-7 flex flex-col justify-between">
                       <div className="border-b border-dashed border-slate-100" />
                       <div className="border-b border-dashed border-slate-100" />
                       <div className="border-b border-dashed border-slate-100" />
                       <div className="border-b border-slate-200" />
                     </div>
 
-                    <div className="relative h-60 grid grid-cols-12 items-end gap-1.5 sm:gap-3 px-1 sm:px-2">
+                    <div className="relative h-full min-h-[170px] grid grid-cols-12 items-end gap-1.5 sm:gap-3 px-1 sm:px-2">
                       {yearMonths.map((item, idx) => {
                         const heightPercent =
                           item.omzet > 0 ? Math.max(8, Math.round((item.omzet / maxYearOmzet) * 100)) : 4;
@@ -1633,20 +1743,20 @@ export default function AdminDashboard({
                 </div>
 
                 {/* Top Products from BE */}
-                <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex min-h-0 flex-col bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-3.5 overflow-hidden">
+                  <div className="shrink-0 flex items-center justify-between border-b border-slate-100 pb-3">
                     <div>
-                      <h3 className="text-sm font-extrabold text-slate-900">Produk Terlaris</h3>
+                      <h3 className="text-sm font-extrabold text-slate-900">{ta.overview.topProductsTitle}</h3>
                       <p className="text-[11px] text-slate-500">
                         {topProductsBy === 'revenue'
-                          ? 'Berdasarkan total nilai penjualan'
-                          : 'Berdasarkan jumlah unit terjual'}
+                          ? ta.overview.topByRevenue
+                          : ta.overview.topByQty}
                       </p>
                     </div>
                     <Trophy className="w-5 h-5 text-amber-500" />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
+                  <div className="shrink-0 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
                     <button
                       type="button"
                       disabled={isLoadingTopProducts}
@@ -1657,7 +1767,7 @@ export default function AdminDashboard({
                           : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Jumlah Unit
+                      {ta.overview.byUnitsBtn}
                     </button>
                     <button
                       type="button"
@@ -1669,16 +1779,16 @@ export default function AdminDashboard({
                           : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Total Omzet
+                      {ta.overview.byRevenueBtn}
                     </button>
                   </div>
 
                   {topProducts.length > 0 ? (
-                    <div className="space-y-3">
+                    <div className="flex-1 min-h-0 max-h-[340px] xl:max-h-none overflow-y-auto pr-1.5 space-y-2.5">
                       {topProducts.map((prod, idx) => (
                         <div
                           key={prod.id}
-                          className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3"
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#996515]/30 hover:bg-[#996515]/[0.08] hover:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.22)]"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-[11px] font-extrabold text-amber-300">
@@ -1687,11 +1797,11 @@ export default function AdminDashboard({
                             <div className="min-w-0">
                               <p className="truncate text-xs font-extrabold text-slate-900">{prod.name}</p>
                               <p className="text-[10px] text-slate-500">
-                                {prod.quantity} unit dipesan
+                                {ta.overview.unitsOrdered(prod.quantity)}
                               </p>
                             </div>
                           </div>
-                          {prod.revenue > 0 && (
+                          {topProductsBy === 'revenue' && prod.revenue > 0 && (
                             <span className="shrink-0 text-xs font-bold text-[#996515]">
                               {formatRupiah(prod.revenue)}
                             </span>
@@ -1701,7 +1811,7 @@ export default function AdminDashboard({
                     </div>
                   ) : (
                     <p className="py-8 text-center text-xs text-slate-400">
-                      Belum ada data produk terlaris.
+                      {ta.overview.noTopProducts}
                     </p>
                   )}
                 </div>
@@ -1711,25 +1821,25 @@ export default function AdminDashboard({
 
           {/* TAB 2: PROFIL PEMESAN & PELANGGAN */}
           {activeTab === 'pelanggan' && (
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 animate-fadeIn">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+            <div className="flex flex-1 min-h-0 flex-col bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-4 overflow-hidden animate-fadeIn">
+              <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200">
-                    Basis Data Terpusat
+                    {ta.customersTab.badge}
                   </span>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                    Profil Pemesan &amp; Pelanggan
+                    {ta.customersTab.title}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Riwayat kontak, instansi/sekolah, alamat pengiriman, serta rekap transaksi pelanggan dari database.
+                    {ta.customersTab.subtitle}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setImportEntity('customers')}
-                    className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5"
+                    className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
                   >
                     <Upload className="w-4 h-4 text-[#996515]" />
                     <span>Import Excel / CSV</span>
@@ -1737,48 +1847,51 @@ export default function AdminDashboard({
                   <button
                     type="button"
                     onClick={openCreateCustomerModal}
-                    className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5"
+                    className="px-4 py-2.5 bg-[#0f2744] hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 shrink-0"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Tambah Data Pelanggan</span>
+                    <span>{ta.customersTab.addBtn}</span>
                   </button>
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+              <div className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
                 <div className="relative w-full sm:w-96">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#996515]/75 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="Cari nama, sekolah/instansi, email, atau alamat..."
+                    placeholder={ta.customersTab.searchPh}
                     value={customerSearch}
-                    onChange={(e) => setCustomerSearch(e.target.value)}
-                    className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-800"
+                    onChange={(e) => {
+                      setCustomerSearch(e.target.value);
+                      setCustomerPage(1);
+                    }}
+                    className="w-full pl-9 pr-3.5 py-2 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] focus:border-[#996515] focus:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus:ring-2 focus:ring-[#996515]/20 outline-none transition-all duration-200 text-slate-800"
                   />
                 </div>
                 <span className="text-xs font-semibold text-slate-500">
-                  {filteredCustomers.length} Pelanggan Terdata
+                  {ta.customersTab.countLabel(filteredCustomers.length)}
                 </span>
               </div>
 
-              <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
+              <div className="flex-1 min-h-0 overflow-auto border border-slate-200 rounded-2xl">
+                <table className="admin-hover-table w-full min-w-[720px] text-left text-xs">
+                  <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                     <tr>
-                      <th className="py-3.5 px-4">Pelanggan &amp; Instansi</th>
-                      <th className="py-3.5 px-4">Kontak &amp; Email</th>
-                      <th className="py-3.5 px-4">Alamat Pengiriman</th>
-                      <th className="py-3.5 px-4 text-center">Pesanan</th>
-                      <th className="py-3.5 px-4 text-right">Total Belanja</th>
-                      <th className="py-3.5 px-4 text-center">Aksi</th>
+                      <th className="py-3.5 px-4">{ta.customersTab.colCustomer}</th>
+                      <th className="py-3.5 px-4">{ta.customersTab.colContact}</th>
+                      <th className="py-3.5 px-4">{ta.customersTab.colAddress}</th>
+                      <th className="py-3.5 px-4 text-center">{ta.customersTab.colOrders}</th>
+                      <th className="py-3.5 px-4 text-right">{ta.customersTab.colSpent}</th>
+                      <th className="py-3.5 px-4 text-center">{ta.customersTab.colActions}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700">
-                    {filteredCustomers.length > 0 ? (
-                      filteredCustomers.map((cust) => {
+                    {paginatedCustomers.length > 0 ? (
+                      paginatedCustomers.map((cust) => {
                         const waUrl = formatWaLink(
                           cust.phone_wa,
-                          `Halo ${cust.name}, kami dari Workshop Marching Pose (Ibu Nur Herwiyanti).`
+                          `Halo ${cust.name}, kami dari Toko Marching Pose (Ibu Nur Herwiyanti).`
                         );
                         return (
                           <tr key={cust.id} className="hover:bg-slate-50 transition-colors">
@@ -1809,12 +1922,7 @@ export default function AdminDashboard({
                             </td>
 
                             <td className="py-3.5 px-4 max-w-xs text-slate-600 text-[11px]">
-                              <span>{cust.address}</span>
-                              {cust.province && (
-                                <span className="block text-[10px] font-semibold text-slate-500 mt-0.5">
-                                  {cust.province}
-                                </span>
-                              )}
+                              {cust.address}
                             </td>
 
                             <td className="py-3.5 px-4 text-center">
@@ -1864,12 +1972,23 @@ export default function AdminDashboard({
                     ) : (
                       <tr>
                         <td colSpan={6} className="py-10 text-center text-xs text-slate-400">
-                          {isLoadingData ? 'Memuat data pelanggan...' : 'Belum ada data pelanggan ditemukan.'}
+                          {isLoadingData ? ta.customersTab.loading : ta.customersTab.empty}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              <div className="shrink-0">
+                <PaginationBar
+                  currentPage={safeCustomerPage}
+                  totalItems={filteredCustomers.length}
+                  itemsPerPage={CUSTOMERS_PER_PAGE}
+                  onPageChange={setCustomerPage}
+                  itemLabelId="pelanggan"
+                  itemLabelEn="customers"
+                />
               </div>
             </div>
           )}
@@ -1890,25 +2009,25 @@ export default function AdminDashboard({
 
           {/* TAB 3: PENCATATAN & MANAJEMEN PESANAN */}
           {activeTab === 'pesanan' && (
-            <div className="space-y-6 animate-fadeIn">
-              <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-1 min-h-0 flex-col bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-4 overflow-hidden animate-fadeIn">
+              <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200">
-                    Formulir Spesifikasi &amp; Produksi
+                    {ta.ordersTab.badge}
                   </span>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                    Pencatatan &amp; Manajemen Pesanan
+                    {ta.ordersTab.title}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Catat spesifikasi produk, detail bahan, ukuran, harga final yang disepakati bersama pelanggan, serta status produksi dan pembayaran.
+                    {ta.ordersTab.subtitle}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setImportEntity('orders')}
-                    className="px-4 py-2.5 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs flex items-center gap-1.5 transition-colors"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 text-xs font-bold text-[#0f2744] shadow-2xs transition-colors"
                   >
                     <Upload className="w-4 h-4 text-[#996515]" />
                     <span>Import Pesanan / Rekap</span>
@@ -1916,195 +2035,306 @@ export default function AdminDashboard({
                   <button
                     type="button"
                     onClick={openNewOrderModal}
-                    className="px-5 py-2.5 bg-[#996515] hover:bg-[#7c5010] text-white text-xs sm:text-sm font-bold uppercase tracking-wider rounded-xl shadow-md flex items-center gap-2 transition-colors"
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#996515] hover:bg-[#7c5010] px-4 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Catat Pesanan Baru</span>
+                    <span>{ta.ordersTab.addBtn}</span>
                   </button>
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center gap-3 text-xs w-full">
+              <div className="shrink-0 flex flex-col sm:flex-row items-center gap-3 text-xs w-full">
                 <div className="relative w-full sm:flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#996515]/75 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="Cari Order ID, nama pemesan, instansi, atau produk..."
+                    placeholder={ta.ordersTab.searchPh}
                     value={orderSearch}
-                    onChange={(e) => setOrderSearch(e.target.value)}
-                    className="w-full pl-9 pr-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-800 bg-white"
+                    onChange={(e) => {
+                      setOrderSearch(e.target.value);
+                      setOrdersPage(1);
+                    }}
+                    className="w-full pl-9 pr-3.5 py-2.5 border border-[#996515]/35 hover:border-[#996515]/60 rounded-xl bg-white shadow-[0_6px_16px_-6px_rgba(153,101,21,0.22),0_2px_6px_-2px_rgba(7,21,39,0.06)] hover:shadow-[0_10px_22px_-6px_rgba(153,101,21,0.28)] focus:border-[#996515] focus:shadow-[0_10px_24px_-6px_rgba(153,101,21,0.32)] focus:ring-2 focus:ring-[#996515]/20 outline-none transition-all duration-200 text-slate-800"
                   />
                 </div>
 
                 <div className="w-full sm:w-64">
-                  <select
-                    aria-label="Filter Status Pesanan"
+                  <CustomSelect
+                    ariaLabel={ta.ordersTab.filterPrefix}
                     value={orderStatusFilter}
-                    onChange={(e) => setOrderStatusFilter(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
-                  >
-                    <option value="Semua">Status: Semua ({orders.length})</option>
-                    {ORDER_STATUS_OPTIONS.map((st) => (
-                      <option key={st.value} value={st.value}>
-                        Status: {st.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => {
+                      setOrderStatusFilter(val);
+                      setOrdersPage(1);
+                    }}
+                    align="right"
+                    className="w-full"
+                    options={[
+                      { value: 'Semua', label: ta.ordersTab.filterAll(orders.length) },
+                      ...ORDER_STATUS_OPTIONS.map((st) => ({
+                        value: st.value,
+                        label: `${ta.ordersTab.filterPrefix} ${statusLabels[st.value] || st.label}`,
+                        dotClass: st.dotClass,
+                      })),
+                    ]}
+                    triggerClassName="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 hover:border-slate-300 focus:ring-2 focus:ring-amber-500"
+                  />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4">
-                {filteredOrders.length > 0 ? (
-                  filteredOrders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className={`bg-white p-5 sm:p-6 rounded-3xl border shadow-sm hover:border-amber-400 transition-all space-y-4 ${
-                        ord.rawStatus === 'menunggu_dp'
-                          ? 'border-amber-400 ring-2 ring-amber-100'
-                          : 'border-slate-200'
-                      }`}
-                    >
-                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="font-mono text-xs font-bold text-blue-900 bg-blue-50 px-2.5 py-1 rounded border border-blue-200">
-                            {ord.orderCode}
-                          </span>
-                          <h3 className="text-base font-extrabold text-slate-900">
-                            {ord.customerName}
-                            {ord.institutionName ? ` (${ord.institutionName})` : ''}
-                          </h3>
-                          <span className="text-xs text-slate-400">&bull; {ord.eventDate || '-'}</span>
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                            {ord.paymentScheme}
-                          </span>
-                        </div>
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5">
+                {paginatedOrders.length > 0 ? (
+                  paginatedOrders.map((ord) => {
+                    const isExpanded = Boolean(expandedOrderIds[ord.id]);
+                    return (
+                      <div
+                        key={ord.id}
+                        onClick={() => toggleOrderExpanded(ord.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleOrderExpanded(ord.id);
+                          }
+                        }}
+                        aria-expanded={isExpanded}
+                        className={`group cursor-pointer rounded-2xl border bg-white px-4 py-3.5 transition-all duration-200 hover:border-[#996515]/35 hover:bg-[#996515]/[0.07] hover:shadow-[0_10px_26px_-6px_rgba(153,101,21,0.22)] ${
+                          isExpanded
+                            ? 'border-[#996515]/40 shadow-sm ring-1 ring-[#996515]/20'
+                            : 'border-slate-200/90'
+                        }`}
+                      >
+                        {/* Compact Summary Header Row */}
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <span
+                              className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-transform duration-200 ${
+                                isExpanded
+                                  ? 'rotate-180 border-navy-900/20 bg-navy-900 text-amber-300'
+                                  : 'border-slate-200 bg-slate-50 text-slate-500 group-hover:border-slate-300 group-hover:text-navy-900'
+                              }`}
+                            >
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            </span>
 
-                        <div className="flex flex-wrap items-center gap-3">
-                          <div className="text-left lg:text-right">
-                            <span className="text-[10px] text-slate-400 block uppercase">
-                              {ord.finalTotal !== null ? 'Harga Final Disepakati' : 'Estimasi Awal'}
-                            </span>
-                            <strong className="text-base font-black text-amber-900">
-                              {ord.finalPrice > 0 ? formatRupiah(ord.finalPrice) : 'Belum Disepakati'}
-                            </strong>
-                            <span className="block text-[10px] font-semibold text-emerald-700">
-                              Terbayar: {formatRupiah(ord.paidAmount)} ({ord.paymentStatus})
-                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono text-[11px] font-bold text-amber-300 bg-[#071527] px-2.5 py-0.5 rounded-md shadow-2xs">
+                                  {ord.orderCode}
+                                </span>
+                                <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                                  {ord.customerName}
+                                  {ord.institutionName ? (
+                                    <span className="font-semibold text-slate-500">
+                                      {' '}({ord.institutionName})
+                                    </span>
+                                  ) : null}
+                                </h3>
+                                <span className="text-[11px] text-slate-400">
+                                  &bull; {ord.eventDate || '-'}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                    String(ord.paymentScheme || '').toLowerCase().includes('dp')
+                                      ? 'bg-amber-50 text-[#996515] border-amber-200/90'
+                                      : 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
+                                  }`}
+                                >
+                                  {ord.paymentScheme}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs text-slate-500 truncate">
+                                {ord.specifications || '-'}
+                              </p>
+                            </div>
                           </div>
 
-                          <select
-                            aria-label={`Ubah status ${ord.orderCode}`}
-                            value={ord.rawStatus}
-                            onChange={(e) => handleUpdateOrderStatus(ord, e.target.value)}
-                            className="text-xs font-bold px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                          <div
+                            className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 pl-8 lg:pl-0 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            {ORDER_STATUS_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
+                            <div className="text-left lg:text-right">
+                              <strong className="text-sm font-black text-navy-900 tabular-nums block leading-tight">
+                                {ord.finalPrice > 0
+                                  ? formatRupiah(ord.finalPrice)
+                                  : lang === 'en'
+                                    ? 'Not Agreed'
+                                    : 'Belum Disepakati'}
+                              </strong>
+                              <span
+                                className={`block text-[10px] font-semibold mt-0.5 ${
+                                  ord.paidAmount > 0 ? 'text-emerald-700' : 'text-slate-400'
+                                }`}
+                              >
+                                {lang === 'en' ? 'Paid:' : 'Terbayar:'}{' '}
+                                {formatRupiah(ord.paidAmount)} ({ord.paymentStatus})
+                              </span>
+                            </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Spesifikasi Produk
-                          </span>
-                          <p className="text-slate-800 font-semibold leading-relaxed">
-                            {ord.specifications}
-                          </p>
-                        </div>
-
-                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Detail Bahan &amp; Material
-                          </span>
-                          <p className="text-slate-800 leading-relaxed">{ord.materialDetails}</p>
-                        </div>
-
-                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Ukuran &amp; Alamat Pengiriman
-                          </span>
-                          <p className="text-slate-800 leading-relaxed">{ord.sizes}</p>
-                          {ord.shippingAddress && (
-                            <p className="text-[11px] text-slate-500 pt-1">
-                              Kirim: {ord.shippingAddress}
-                              {ord.shippingProvince ? `, ${ord.shippingProvince}` : ''}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {ord.adminNotes && (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2 text-xs text-amber-950">
-                          <strong>Catatan Kesepakatan:</strong> {ord.adminNotes}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <div className="flex items-center gap-3 flex-1 min-w-[200px]">
-                          <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
-                            <div
-                              style={{ width: `${ord.progress}%` }}
-                              className="h-full bg-[#996515] rounded-full"
+                            <CustomSelect
+                              ariaLabel={`Ubah status ${ord.orderCode}`}
+                              value={ord.rawStatus}
+                              onChange={(val) => handleUpdateOrderStatus(ord, val)}
+                              align="right"
+                              className="min-w-[152px]"
+                              options={ORDER_STATUS_OPTIONS.map((opt) => ({
+                                value: opt.value,
+                                label: statusLabels[opt.value] || opt.label,
+                                dotClass: opt.dotClass,
+                              }))}
+                              triggerClassName="h-9 rounded-full border border-slate-200 bg-slate-50/90 px-3.5 text-xs font-bold text-slate-800 hover:border-slate-300 hover:bg-white focus:ring-2 focus:ring-amber-500"
                             />
                           </div>
-                          <span className="text-xs font-bold text-slate-600">{ord.progress}%</span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={repeatingOrderId === ord.id}
-                            onClick={() => handleRepeatAdminOrder(ord)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                          >
-                            {repeatingOrderId === ord.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Repeat2 className="w-3.5 h-3.5 text-navy-700" />
-                            )}
-                            <span>Repeat Order</span>
-                          </button>
+                        {/* Compact Progress & Quick Actions Strip */}
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 pl-8 pt-2.5 border-t border-slate-100">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-24 sm:w-32 h-1.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 shrink-0">
+                              <div
+                                style={{ width: `${ord.progress}%` }}
+                                className="h-full bg-[#996515] rounded-full transition-all"
+                              />
+                            </div>
+                            <span className="text-[11px] font-bold text-slate-600 tabular-nums">
+                              {ord.progress}%
+                            </span>
+                            <span className="hidden sm:inline-flex items-center text-[11px] font-medium text-slate-400 group-hover:text-navy-900 transition-colors">
+                              &bull;{' '}
+                              {isExpanded
+                                ? lang === 'en'
+                                  ? 'Hide specifications'
+                                  : 'Sembunyikan spesifikasi'
+                                : lang === 'en'
+                                  ? 'Click for specifications'
+                                  : 'Klik untuk lihat spesifikasi'}
+                            </span>
+                          </div>
 
-                          <button
-                            type="button"
-                            onClick={() => openOrderDetailModal(ord)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-navy-900 hover:bg-slate-50"
+                          <div
+                            className="flex flex-wrap items-center gap-1.5"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            {isOrderLockedStatus(ord.rawStatus) ? (
-                              <>
-                                <Lock className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Lihat Detail</span>
-                              </>
-                            ) : (
-                              <>
-                                <Edit3 className="w-3.5 h-3.5 text-amber-600" />
-                                <span>Detail &amp; Edit Item</span>
-                              </>
-                            )}
-                          </button>
+                            <button
+                              type="button"
+                              disabled={repeatingOrderId === ord.id}
+                              onClick={() => handleRepeatAdminOrder(ord)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-navy-900 transition-colors disabled:opacity-60"
+                            >
+                              {repeatingOrderId === ord.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Repeat2 className="w-3.5 h-3.5 text-slate-500" />
+                              )}
+                              <span>Repeat Order</span>
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => openPaymentModal(ord)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-2xs"
-                          >
-                            <CreditCard className="w-3.5 h-3.5" />
-                            <span>Catat Pembayaran</span>
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => openOrderDetailModal(ord)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-navy-900 transition-colors"
+                            >
+                              {isOrderLockedStatus(ord.rawStatus) ? (
+                                <>
+                                  <Lock className="w-3.5 h-3.5 text-slate-400" />
+                                  <span>{lang === 'en' ? 'View Detail' : 'Lihat Detail'}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Edit3 className="w-3.5 h-3.5 text-slate-500" />
+                                  <span>
+                                    {lang === 'en' ? 'Detail & Edit' : 'Detail & Edit Item'}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openPaymentModal(ord)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#071527] hover:bg-[#0f2744] px-3 text-[11px] font-bold text-white shadow-2xs transition-colors"
+                            >
+                              <CreditCard className="w-3.5 h-3.5 text-amber-300" />
+                              <span>
+                                {lang === 'en' ? 'Record Payment' : 'Catat Pembayaran'}
+                              </span>
+                            </button>
+                          </div>
                         </div>
+
+                        {/* Expandable Specification & Address Details */}
+                        {isExpanded && (
+                          <div
+                            className="mt-3 pl-0 sm:pl-8 pt-3 border-t border-slate-100 space-y-2.5 animate-fadeIn"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                  {lang === 'en' ? 'Product Specifications' : 'Spesifikasi Produk'}
+                                </span>
+                                <p className="text-slate-800 font-semibold leading-relaxed">
+                                  {ord.specifications || '-'}
+                                </p>
+                              </div>
+
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                  {lang === 'en' ? 'Material Details' : 'Detail Bahan & Material'}
+                                </span>
+                                <p className="text-slate-800 leading-relaxed">
+                                  {ord.materialDetails || '-'}
+                                </p>
+                              </div>
+
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                  {lang === 'en'
+                                    ? 'Sizes & Shipping Address'
+                                    : 'Ukuran & Alamat Pengiriman'}
+                                </span>
+                                <p className="text-slate-800 leading-relaxed">{ord.sizes || '-'}</p>
+                                {ord.shippingAddress && (
+                                  <p className="text-[11px] text-slate-500 pt-1">
+                                    {lang === 'en' ? 'Ship to:' : 'Kirim:'} {ord.shippingAddress}
+                                    {ord.shippingProvince ? `, ${ord.shippingProvince}` : ''}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            {ord.adminNotes && (
+                              <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-950">
+                                <strong>
+                                  {lang === 'en' ? 'Agreement Notes:' : 'Catatan Kesepakatan:'}
+                                </strong>{' '}
+                                {ord.adminNotes}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
-                  <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-500">
-                    {isLoadingData ? 'Memuat daftar pesanan...' : 'Tidak ada pesanan yang cocok dengan filter.'}
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-10 text-center text-xs text-slate-500">
+                    {isLoadingData ? ta.ordersTab.loading : ta.ordersTab.empty}
                   </div>
                 )}
+              </div>
+
+              <div className="shrink-0">
+                <PaginationBar
+                  currentPage={safeOrdersPage}
+                  totalItems={filteredOrders.length}
+                  itemsPerPage={ORDERS_PER_PAGE}
+                  onPageChange={(nextPage) => {
+                    setOrdersPage(nextPage);
+                    setExpandedOrderIds({});
+                  }}
+                  itemLabelId="pesanan"
+                  itemLabelEn="orders"
+                />
               </div>
             </div>
           )}
@@ -2114,121 +2344,121 @@ export default function AdminDashboard({
 
           {/* TAB 4: REKAPITULASI PENJUALAN OTOMATIS */}
           {activeTab === 'rekapitulasi' && (
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 animate-fadeIn print:border-0 print:shadow-none print:p-2">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div>
+            <div className="flex flex-1 min-h-0 flex-col min-w-0 bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm gap-4 overflow-hidden animate-fadeIn print:block print:overflow-visible print:border-0 print:shadow-none print:p-2">
+              <div className="shrink-0 flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+                <div className="min-w-0">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
-                    Laporan Penjualan Otomatis
+                    {ta.salesTab.badge}
                   </span>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                    Rekapitulasi Penjualan &amp; Omzet Usaha
+                    {ta.salesTab.title}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Rekap transaksi pembayaran dan perhitungan omzet usaha otomatis dari database Marching Pose.
+                    {ta.salesTab.subtitle}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
                   <button
                     type="button"
                     onClick={() => setImportEntity('orders')}
-                    className="px-4 py-2 bg-white hover:bg-slate-50 text-[#0f2744] text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition-colors flex items-center gap-1.5"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0f2744] shadow-2xs transition-colors hover:bg-slate-50 whitespace-nowrap"
                   >
-                    <Upload className="w-4 h-4 text-[#996515]" />
+                    <Upload className="w-4 h-4 text-[#996515] shrink-0" />
                     <span>Import Rekap Excel / CSV</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl border border-slate-200 transition-colors flex items-center gap-1.5"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-200 whitespace-nowrap"
                   >
-                    <Printer className="w-4 h-4 text-slate-600" />
-                    <span>Cetak Laporan</span>
+                    <Printer className="w-4 h-4 text-slate-600 shrink-0" />
+                    <span>{ta.salesTab.printBtn}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleExportCsv}
-                    className="px-4 py-2 bg-navy-900 hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-navy-900 px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-900 whitespace-nowrap"
                   >
-                    <Download className="w-4 h-4 text-amber-300" />
-                    <span>Ekspor CSV (Server)</span>
+                    <Download className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>{ta.salesTab.exportCsvBtn}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleExportExcel}
-                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 whitespace-nowrap"
                   >
-                    <FileSpreadsheet className="w-4 h-4" />
-                    <span>Ekspor Excel (.xlsx)</span>
+                    <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                    <span>{ta.salesTab.exportExcelBtn}</span>
                   </button>
                 </div>
               </div>
 
               {/* 3 Real Financial Summary Cards from BE */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-5 rounded-2xl bg-amber-50/70 border border-amber-200/80">
-                  <span className="text-xs text-amber-900/70 font-semibold block uppercase">
-                    Total Omzet Pesanan
+              <div className="shrink-0 grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+                <div className="min-w-0 overflow-hidden p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80">
+                  <span className="text-[11px] text-amber-900/75 font-bold block uppercase tracking-wide">
+                    {ta.salesTab.totalRevenue}
                   </span>
-                  <span className="text-2xl font-black text-amber-950 mt-1 block">
+                  <span className="text-lg sm:text-xl xl:text-2xl font-black text-amber-950 mt-1 block tabular-nums tracking-tight break-words">
                     {formatRupiah(totalOmzet)}
                   </span>
-                  <span className="text-[11px] text-amber-800 mt-1 block">
-                    Dari {nonCancelledOrders.length} pesanan aktif/selesai
+                  <span className="text-[11px] text-amber-800 mt-0.5 block">
+                    {ta.salesTab.fromActiveOrders(nonCancelledOrders.length)}
                   </span>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
-                  <span className="text-xs text-emerald-900/70 font-semibold block uppercase">
-                    Total Pembayaran Diterima
+                <div className="min-w-0 overflow-hidden p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
+                  <span className="text-[11px] text-emerald-900/75 font-bold block uppercase tracking-wide">
+                    {ta.salesTab.totalReceived}
                   </span>
-                  <span className="text-2xl font-black text-emerald-950 mt-1 block">
+                  <span className="text-lg sm:text-xl xl:text-2xl font-black text-emerald-950 mt-1 block tabular-nums tracking-tight break-words">
                     {formatRupiah(totalPaymentsReceived)}
                   </span>
-                  <span className="text-[11px] text-emerald-800 mt-1 block">
-                    Dari {transactions.length} pembayaran tercatat
+                  <span className="text-[11px] text-emerald-800 mt-0.5 block">
+                    {ta.salesTab.fromPayments(transactions.length)}
                   </span>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-blue-50/70 border border-blue-200/80">
-                  <span className="text-xs text-blue-900/70 font-semibold block uppercase">
-                    Sisa Tagihan Belum Lunas
+                <div className="min-w-0 overflow-hidden p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80">
+                  <span className="text-[11px] text-blue-900/75 font-bold block uppercase tracking-wide">
+                    {ta.salesTab.unpaidBalance}
                   </span>
-                  <span className="text-2xl font-black text-blue-950 mt-1 block">
+                  <span className="text-lg sm:text-xl xl:text-2xl font-black text-blue-950 mt-1 block tabular-nums tracking-tight break-words">
                     {formatRupiah(unpaidBalance)}
                   </span>
-                  <span className="text-[11px] text-blue-800 mt-1 block">
-                    Selisih total omzet terhadap pembayaran masuk
+                  <span className="text-[11px] text-blue-800 mt-0.5 block">
+                    {ta.salesTab.unpaidHint}
                   </span>
                 </div>
               </div>
 
               {/* Payments Table */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="flex flex-1 min-h-0 flex-col gap-2.5 min-w-0">
+                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">
-                    Rincian Pembayaran &amp; Transaksi Terkini
+                    {ta.salesTab.recentTxTitle}
                   </h3>
                   <span className="text-xs text-slate-500">
-                    {transactions.length} Pembayaran Tercatat
+                    {ta.salesTab.recordedPayments(transactions.length)}
                   </span>
                 </div>
 
-                <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
+                <div className="flex-1 min-h-[220px] lg:min-h-0 overflow-auto border border-slate-200 rounded-2xl print:overflow-visible">
+                  <table className="admin-hover-table w-full min-w-[780px] text-left text-xs">
+                    <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                       <tr>
-                        <th className="py-3 px-4">ID Pembayaran</th>
-                        <th className="py-3 px-4">ID Pesanan</th>
-                        <th className="py-3 px-4">Tanggal</th>
-                        <th className="py-3 px-4">Pelanggan</th>
-                        <th className="py-3 px-4">Jenis</th>
-                        <th className="py-3 px-4">Metode</th>
-                        <th className="py-3 px-4 text-right">Nominal</th>
-                        <th className="py-3 px-4 text-center print:hidden">Aksi</th>
+                        <th className="py-3 px-4 whitespace-nowrap">{lang === 'en' ? 'Payment ID' : 'ID Pembayaran'}</th>
+                        <th className="py-3 px-4 whitespace-nowrap">{lang === 'en' ? 'Order ID' : 'ID Pesanan'}</th>
+                        <th className="py-3 px-4 whitespace-nowrap">{lang === 'en' ? 'Date' : 'Tanggal'}</th>
+                        <th className="py-3 px-4 whitespace-nowrap">{lang === 'en' ? 'Customer' : 'Pelanggan'}</th>
+                        <th className="py-3 px-4 whitespace-nowrap">{lang === 'en' ? 'Type' : 'Jenis'}</th>
+                        <th className="py-3 px-4 whitespace-nowrap">{lang === 'en' ? 'Method' : 'Metode'}</th>
+                        <th className="py-3 px-4 text-right whitespace-nowrap">{lang === 'en' ? 'Amount' : 'Nominal'}</th>
+                        <th className="py-3 px-4 text-center whitespace-nowrap print:hidden">{lang === 'en' ? 'Actions' : 'Aksi'}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -2242,12 +2472,12 @@ export default function AdminDashboard({
                                 isOnCurrentPage ? '' : 'hidden print:table-row'
                               }`}
                             >
-                              <td className="py-3 px-4 font-mono font-bold text-blue-900">{trx.code}</td>
-                              <td className="py-3 px-4 font-mono font-semibold text-slate-700">
+                              <td className="py-3 px-4 font-mono font-bold text-blue-900 whitespace-nowrap">{trx.code}</td>
+                              <td className="py-3 px-4 font-mono font-semibold text-slate-700 whitespace-nowrap">
                                 {trx.orderCode}
                               </td>
                               <td className="py-3 px-4 text-slate-500 whitespace-nowrap">{trx.date}</td>
-                              <td className="py-3 px-4 font-bold text-slate-900">
+                              <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
                                 {trx.customerName}
                                 {trx.institutionName && (
                                   <span className="block text-[10px] font-normal text-slate-500">
@@ -2255,9 +2485,9 @@ export default function AdminDashboard({
                                   </span>
                                 )}
                               </td>
-                              <td className="py-3 px-4">
+                              <td className="py-3 px-4 whitespace-nowrap">
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                                     trx.paymentType === 'pelunasan'
                                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                       : 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -2266,12 +2496,12 @@ export default function AdminDashboard({
                                   {trx.paymentTypeLabel}
                                 </span>
                               </td>
-                              <td className="py-3 px-4">
-                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium whitespace-nowrap">
                                   {trx.method}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 text-right font-black text-slate-900">
+                              <td className="py-3 px-4 text-right font-black text-slate-900 whitespace-nowrap tabular-nums">
                                 {formatRupiah(trx.amount)}
                               </td>
                               <td className="py-3 px-4 text-center print:hidden">
@@ -2308,53 +2538,16 @@ export default function AdminDashboard({
                   </table>
                 </div>
 
-                {transactions.length > 0 && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs print:hidden">
-                    <p className="text-slate-500">
-                      Menampilkan{' '}
-                      <strong className="text-slate-800">
-                        {(safeTxPage - 1) * TX_PER_PAGE + 1}&ndash;
-                        {Math.min(safeTxPage * TX_PER_PAGE, transactions.length)}
-                      </strong>{' '}
-                      dari <strong className="text-slate-800">{transactions.length}</strong> pembayaran
-                    </p>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={safeTxPage <= 1}
-                        onClick={() => setTxPage((p) => Math.max(1, p - 1))}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        Sebelumnya
-                      </button>
-
-                      {Array.from({ length: totalTxPages }, (_, idx) => idx + 1).map((pageNum) => (
-                        <button
-                          key={pageNum}
-                          type="button"
-                          onClick={() => setTxPage(pageNum)}
-                          className={`w-8 h-8 rounded-lg font-bold transition ${
-                            safeTxPage === pageNum
-                              ? 'bg-navy-900 text-white shadow-2xs'
-                              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                          }`}
-                        >
-                          {pageNum}
-                        </button>
-                      ))}
-
-                      <button
-                        type="button"
-                        disabled={safeTxPage >= totalTxPages}
-                        onClick={() => setTxPage((p) => Math.min(totalTxPages, p + 1))}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        Berikutnya
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <div className="shrink-0">
+                  <PaginationBar
+                    currentPage={safeTxPage}
+                    totalItems={transactions.length}
+                    itemsPerPage={TX_PER_PAGE}
+                    onPageChange={setTxPage}
+                    itemLabelId="pembayaran"
+                    itemLabelEn="payments"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -2362,11 +2555,12 @@ export default function AdminDashboard({
           {activeTab === 'chatbot-logs' && <AdminChatbotLogsTab />}
         </main>
 
-        <footer className="py-6 px-6 text-center border-t border-slate-200 bg-white print:hidden">
-          <span className="text-[11px] font-mono tracking-widest text-slate-400 uppercase">
-            MARCHING POSE &bull; SISI PEMILIK (DASHBOARD ADMIN - IBU NUR HERWIYANTI) &bull; SISTEM INTERNAL
+        <footer className="shrink-0 mb-2.5 rounded-2xl border border-slate-200/80 bg-white py-2.5 px-6 text-center shadow-2xs print:hidden">
+          <span className="text-[10px] font-mono tracking-widest text-slate-400 uppercase">
+            MARCHING POSE &bull; {ta.dashboardTitle.toUpperCase()} &bull; {ta.ownerName.toUpperCase()}
           </span>
         </footer>
+        </div>
 
         <div className="print:hidden">
           <AiChatbot mode="owner" storeInfo={storeInfo} />
@@ -2376,26 +2570,26 @@ export default function AdminDashboard({
       {/* MODAL 1: TAMBAH / EDIT PELANGGAN */}
       {isCustomerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto">
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-3xl">
+          <div className="flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-hidden">
+            <div className="shrink-0 bg-[#071527] px-6 py-5 text-white flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
                   Basis Data Pelanggan
                 </span>
-                <h3 className="text-lg font-extrabold text-slate-900 mt-1">
+                <h3 className="text-lg font-extrabold text-white mt-0.5">
                   {editingCustomer ? 'Edit Data Pelanggan' : 'Tambah Data Pelanggan Baru'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCustomerModalOpen(false)}
-                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="p-2 rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveCustomer} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSaveCustomer} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Nama Pelanggan *
@@ -2535,36 +2729,44 @@ export default function AdminDashboard({
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Pelanggan *
                   </label>
-                  <select
-                    required
+                  <CustomSelect
+                    ariaLabel="Pelanggan"
                     value={newOrderForm.customer_id}
-                    onChange={(e) => handleSelectCustomerForNewOrder(e.target.value)}
-                    className="w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="">-- Pilih Pelanggan --</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.institution_name && c.institution_name !== '-' ? ` (${c.institution_name})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => handleSelectCustomerForNewOrder(String(val))}
+                    placeholder="-- Pilih Pelanggan --"
+                    className="w-full"
+                    options={[
+                      { value: '', label: '-- Pilih Pelanggan --' },
+                      ...customers.map((c) => ({
+                        value: String(c.id),
+                        label: `${c.name}${
+                          c.institution_name && c.institution_name !== '-'
+                            ? ` (${c.institution_name})`
+                            : ''
+                        }`,
+                      })),
+                    ]}
+                    triggerClassName="px-3.5 py-2.5 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-amber-300 focus:ring-2 focus:ring-amber-500"
+                  />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Skema Pembayaran *
                   </label>
-                  <select
+                  <CustomSelect
+                    ariaLabel="Skema Pembayaran"
                     value={newOrderForm.payment_scheme}
-                    onChange={(e) =>
-                      setNewOrderForm({ ...newOrderForm, payment_scheme: e.target.value })
+                    onChange={(val) =>
+                      setNewOrderForm({ ...newOrderForm, payment_scheme: String(val) })
                     }
-                    className="w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="dp_50">DP 50%</option>
-                    <option value="full_payment">Pelunasan (Full)</option>
-                  </select>
+                    className="w-full"
+                    options={[
+                      { value: 'dp_50', label: 'DP 50%', dotClass: 'bg-amber-500' },
+                      { value: 'full_payment', label: 'Pelunasan (Full)', dotClass: 'bg-emerald-500' },
+                    ]}
+                    triggerClassName="px-3.5 py-2.5 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-amber-300 focus:ring-2 focus:ring-amber-500"
+                  />
                 </div>
               </div>
 
@@ -2638,19 +2840,21 @@ export default function AdminDashboard({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <select
-                        required
+                      <CustomSelect
+                        ariaLabel={`Produk Item #${idx + 1}`}
                         value={item.product_id}
-                        onChange={(e) => handleOrderItemChange(idx, 'product_id', e.target.value)}
-                        className="sm:col-span-1 px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none"
-                      >
-                        <option value="">-- Pilih Produk --</option>
-                        {catalogProducts.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.title}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => handleOrderItemChange(idx, 'product_id', String(val))}
+                        placeholder="-- Pilih Produk --"
+                        className="sm:col-span-1 w-full"
+                        options={[
+                          { value: '', label: '-- Pilih Produk --' },
+                          ...catalogProducts.map((p) => ({
+                            value: String(p.id),
+                            label: p.title,
+                          })),
+                        ]}
+                        triggerClassName="px-3 py-2 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-amber-300 focus:ring-2 focus:ring-amber-500"
+                      />
 
                       <input
                         type="number"
@@ -2739,8 +2943,8 @@ export default function AdminDashboard({
         const isLocked = isOrderLockedStatus(editingOrder.rawStatus);
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
-              <div className="flex items-center justify-between bg-[#071527] px-6 py-4 text-white sticky top-0 z-10">
+            <div className="flex flex-col w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+              <div className="shrink-0 flex items-center justify-between bg-[#071527] px-6 py-4 text-white">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                     {isLocked ? 'Detail Pesanan (Terkunci)' : 'Detail, Edit Item & Harga Final'}
@@ -2758,7 +2962,7 @@ export default function AdminDashboard({
                 </button>
               </div>
 
-              <form onSubmit={handleSaveOrderDetails} className="p-6 space-y-4 text-xs">
+              <form onSubmit={handleSaveOrderDetails} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
                 {isLoadingOrderDetail && (
                   <p className="flex items-center gap-2 text-slate-500">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memuat rincian pesanan...
@@ -2830,20 +3034,24 @@ export default function AdminDashboard({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          <select
-                            required
+                          <CustomSelect
+                            ariaLabel={`Produk Edit Item #${idx + 1}`}
                             disabled={isLocked}
                             value={item.product_id}
-                            onChange={(e) => handleEditOrderItemChange(idx, 'product_id', e.target.value)}
-                            className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none disabled:bg-slate-100 disabled:text-slate-500"
-                          >
-                            <option value="">-- Pilih Produk --</option>
-                            {catalogProducts.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.title}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) =>
+                              handleEditOrderItemChange(idx, 'product_id', String(val))
+                            }
+                            placeholder="-- Pilih Produk --"
+                            className="w-full"
+                            options={[
+                              { value: '', label: '-- Pilih Produk --' },
+                              ...catalogProducts.map((p) => ({
+                                value: String(p.id),
+                                label: p.title,
+                              })),
+                            ]}
+                            triggerClassName="px-3 py-2 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-amber-300 focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100 disabled:text-slate-500"
+                          />
 
                           <input
                             type="number"
@@ -2991,8 +3199,8 @@ export default function AdminDashboard({
       {/* MODAL 4: CATAT PEMBAYARAN (POST /admin/orders/:id/payments) */}
       {paymentOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between bg-[#071527] px-6 py-4 text-white">
+          <div className="flex flex-col w-full max-w-lg max-h-[90vh] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="shrink-0 flex items-center justify-between bg-[#071527] px-6 py-4 text-white">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
                   Pencatatan Pembayaran
@@ -3008,7 +3216,7 @@ export default function AdminDashboard({
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-xs">
+            <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Total Tagihan</span>
@@ -3069,35 +3277,32 @@ export default function AdminDashboard({
                     <label className="block text-xs font-bold text-slate-700 mb-1">
                       Jenis Pembayaran *
                     </label>
-                    <select
+                    <CustomSelect
+                      ariaLabel="Jenis Pembayaran"
                       value={paymentForm.payment_type}
-                      onChange={(e) =>
-                        setPaymentForm({ ...paymentForm, payment_type: e.target.value })
+                      onChange={(val) =>
+                        setPaymentForm({ ...paymentForm, payment_type: String(val) })
                       }
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none"
-                    >
-                      {PAYMENT_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                      className="w-full"
+                      options={PAYMENT_TYPE_OPTIONS}
+                      triggerClassName="px-3 py-2 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-emerald-300 focus:ring-2 focus:ring-emerald-500"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
                       Metode Pembayaran *
                     </label>
-                    <select
+                    <CustomSelect
+                      ariaLabel="Metode Pembayaran"
                       value={paymentForm.method}
-                      onChange={(e) => setPaymentForm({ ...paymentForm, method: e.target.value })}
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none"
-                    >
-                      {PAYMENT_METHOD_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) =>
+                        setPaymentForm({ ...paymentForm, method: String(val) })
+                      }
+                      align="right"
+                      className="w-full"
+                      options={PAYMENT_METHOD_OPTIONS}
+                      triggerClassName="px-3 py-2 text-xs font-semibold text-slate-800 border border-slate-200 rounded-xl bg-white hover:border-emerald-300 focus:ring-2 focus:ring-emerald-500"
+                    />
                   </div>
                 </div>
 
@@ -3404,6 +3609,49 @@ export default function AdminDashboard({
         }}
         onToast={showToast}
       />
+
+      {showLockConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-lock-confirm-title"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowLockConfirm(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs print:hidden"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-navy-700/80 bg-navy-900 p-6 text-white shadow-2xl">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-amber-400/30 bg-[#996515]/25 text-amber-300">
+              <LogOut className="h-5 w-5" />
+            </div>
+            <h2 id="admin-lock-confirm-title" className="text-base font-extrabold text-white">
+              {ta.lockModal.title}
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+              {ta.lockModal.desc}
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowLockConfirm(false)}
+                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10 hover:text-white"
+              >
+                {ta.lockModal.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLockConfirm(false);
+                  onLockPanel();
+                }}
+                className="rounded-full bg-[#996515] px-5 py-2 text-xs font-extrabold text-white shadow-md shadow-black/20 transition hover:bg-[#b57a1d]"
+              >
+                {ta.lockModal.confirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toastMsg && (
         <div

@@ -305,15 +305,15 @@ export default function AdminImportModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-import-modal-title"
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] overflow-y-auto"
+        className="flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] overflow-hidden"
       >
         {/* Header */}
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-3xl">
+        <div className="shrink-0 bg-[#071527] px-6 py-5 text-white flex items-center justify-between">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
               Import Massal Excel &amp; CSV
             </span>
-            <h3 id="admin-import-modal-title" className="text-lg font-extrabold text-slate-900 mt-1">
+            <h3 id="admin-import-modal-title" className="text-lg font-extrabold text-white mt-0.5">
               Import Data {config.label}
             </h3>
           </div>
@@ -322,13 +322,13 @@ export default function AdminImportModal({
             disabled={isProcessing}
             onClick={onClose}
             aria-label="Tutup modal import"
-            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+            className="p-2 rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5 text-xs">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
           {/* Bagian 1: Unduh Template & Panduan */}
           <section className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -789,7 +789,7 @@ export default function AdminImportModal({
           )}
         </div>
 
-        <div className="px-6 py-4 border-t border-slate-100 bg-white rounded-b-3xl flex justify-end">
+        <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex justify-end">
           <button
             type="button"
             disabled={isProcessing}
