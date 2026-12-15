@@ -57,6 +57,52 @@ export function resolveProductFallbackImage(name = '', tabCategory = 'alat') {
   return PRODUCTS.find((p) => p.category === 'alat')?.image || '/products/bass drum.jpeg';
 }
 
+export function inferPriceUnit(name = '', categorySlug = '', tabCategory = 'alat') {
+  const lowerName = String(name || '').toLowerCase();
+  const lowerSlug = String(categorySlug || '').toLowerCase();
+  if (lowerName.includes('sepatu')) return 'pasang';
+  if (lowerSlug.includes('paket') || lowerName.startsWith('paket alat')) return 'paket';
+  if (
+    lowerSlug.includes('sparepart') ||
+    lowerName.includes('baut') ||
+    lowerName.includes('head') ||
+    lowerName.includes('ring') ||
+    lowerName.includes('snappy') ||
+    lowerName.includes('harness') ||
+    lowerName.includes('topi') ||
+    lowerName.includes('stick mayoret')
+  ) {
+    return 'pcs';
+  }
+  if (
+    tabCategory === 'kostum' ||
+    lowerName.includes('seragam') ||
+    lowerName.includes('kostum') ||
+    lowerName.includes('maskot') ||
+    lowerName.includes('bendera') ||
+    lowerName.includes('cymbal') ||
+    lowerName.includes('simbal') ||
+    lowerName.includes('pianika') ||
+    lowerName.includes('trumpet') ||
+    lowerName.includes('bass drum') ||
+    lowerName.includes('marching bell')
+  ) {
+    return 'set';
+  }
+  return 'unit';
+}
+
+export function extractColorsFromDescription(description = '') {
+  const match = String(description || '').match(
+    /(?:pilihan\s+(?:warna|karakter|model)\s*:\s*)([^.\n]+)/i
+  );
+  if (!match) return [];
+  return match[1]
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export function mapBackendProduct(p) {
   if (!p) return null;
   const tabCategory = mapCategorySlugToTab(p.category?.slug, p.category?.name);
@@ -71,6 +117,8 @@ export function mapBackendProduct(p) {
     p.base_price !== null && p.base_price !== undefined && p.base_price !== ''
       ? Number(p.base_price)
       : null;
+  const priceUnit = inferPriceUnit(p.name, p.category?.slug, tabCategory);
+  const colors = extractColorsFromDescription(p.description);
 
   const specs = [
     p.default_material ? `Material: ${p.default_material}` : null,
@@ -90,7 +138,8 @@ export function mapBackendProduct(p) {
     categoryName,
     categoryLabel: categoryName,
     price: Number.isFinite(parsedPrice) ? parsedPrice : null,
-    priceUnit: tabCategory === 'kostum' ? 'set' : 'unit',
+    priceUnit,
+    colors,
     desc: p.description || 'Produk berkualitas toko Marching Pose Yogyakarta.',
     image: p.image_url || resolveProductFallbackImage(p.name, tabCategory),
     tagPrimary: categoryName,
@@ -104,6 +153,180 @@ export function mapBackendProduct(p) {
     is_available: p.is_available !== false,
     raw: p,
   };
+}
+
+const VARIANT_JENJANG_ORDER = [
+  'tk',
+  'tk-sd',
+  'sd',
+  'smp',
+  'smp/sma',
+  'sma',
+  'sma/dewasa',
+  'dewasa',
+  'jumbo',
+];
+
+function extractVariantKey(name = '') {
+  const trimmed = String(name || '').trim();
+  const dashMatch = trimmed.match(/^(.+?)\s+[-\u2013\u2014]\s+(.+)$/);
+  if (dashMatch) {
+    return { baseName: dashMatch[1].trim(), suffix: dashMatch[2].trim() };
+  }
+  const patterns = [
+    /^(.+?)\s+(\d+(?:[.,]\d+)?\s*(?:inch|in|"))$/i,
+    /^(.+?)\s+(ukuran\s+\d+(?:\s*-\s*\d+)?)$/i,
+    /^(.+?)\s+(M\d+(?:\s+\d+\s*cm)?)$/i,
+    /^(.+?)\s+((?:TK-SD|SMP\/SMA|SMA\/Dewasa|TK|SD|SMP|SMA|Dewasa|Jumbo)(?:\s*\([^)]+\))?)$/i,
+    /^(.+?)\s+(Kayu|Alumunium|Aluminium|Fiber|Plastik|Logam|Stainless)$/i,
+  ];
+  for (const re of patterns) {
+    const m = trimmed.match(re);
+    if (m) return { baseName: m[1].trim(), suffix: m[2].trim() };
+  }
+  return { baseName: trimmed, suffix: '' };
+}
+
+function variantSortKey(v) {
+  const lbl = String(v.label || '').trim().toLowerCase();
+  const jMatch = lbl.match(
+    /^(tk-sd|smp\/sma|sma\/dewasa|tk|sd|smp|sma|dewasa|jumbo)\b/
+  );
+  if (jMatch) {
+    return [0, VARIANT_JENJANG_ORDER.indexOf(jMatch[1]), v.price ?? Infinity];
+  }
+  const nMatch = lbl.match(/(\d+(?:[.,]\d+)?)/);
+  if (nMatch && !lbl.startsWith('m')) {
+    return [1, parseFloat(nMatch[1].replace(',', '.')), v.price ?? Infinity];
+  }
+  return [2, v.price ?? Infinity, lbl];
+}
+
+function compareSortKeys(a, b) {
+  const ka = variantSortKey(a);
+  const kb = variantSortKey(b);
+  for (let i = 0; i < 3; i += 1) {
+    if (ka[i] < kb[i]) return -1;
+    if (ka[i] > kb[i]) return 1;
+  }
+  return 0;
+}
+
+export function groupBackendProducts(mappedProducts = []) {
+  const list = Array.isArray(mappedProducts) ? mappedProducts.filter(Boolean) : [];
+  const buckets = new Map();
+
+  list.forEach((p) => {
+    const { baseName, suffix } = extractVariantKey(p.title);
+    const key = `${p.categorySlug || p.category}::${baseName.toLowerCase()}`;
+    if (!buckets.has(key)) {
+      buckets.set(key, { baseName, items: [] });
+    }
+    buckets.get(key).items.push({ p, suffix });
+  });
+
+  const grouped = [];
+  buckets.forEach(({ baseName, items }) => {
+    if (items.length === 1) {
+      const p = items[0].p;
+      const singleVariant = {
+        productId: p.id,
+        rawTitle: p.title,
+        label: p.default_size_info || 'Standar',
+        price: p.price,
+        desc: p.desc,
+        default_material: p.default_material,
+        default_size_info: p.default_size_info,
+        image: p.image,
+        specs: p.details?.specs || p.specs || [],
+        is_available: p.is_available !== false,
+      };
+      grouped.push({
+        ...p,
+        isGrouped: false,
+        variants: [singleVariant],
+      });
+      return;
+    }
+
+    const sizeInfos = items.map((x) => String(x.p.default_size_info || '').trim());
+    const distinctNonGeneric =
+      new Set(sizeInfos.filter((s) => s && s.toLowerCase() !== 'standar')).size === items.length;
+
+    const variants = items
+      .map(({ p, suffix }) => ({
+        productId: p.id,
+        rawTitle: p.title,
+        label: distinctNonGeneric
+          ? String(p.default_size_info).trim()
+          : suffix || p.default_size_info || p.title,
+        price: p.price,
+        desc: p.desc,
+        default_material: p.default_material,
+        default_size_info: p.default_size_info,
+        image: p.image,
+        specs: p.details?.specs || p.specs || [],
+        is_available: p.is_available !== false,
+        _source: p,
+      }))
+      .sort(compareSortKeys);
+
+    const primaryVariant = variants.find((v) => v.is_available) || variants[0];
+    const primary = primaryVariant._source;
+
+    const finitePrices = variants
+      .map((v) => v.price)
+      .filter((val) => val !== null && val !== undefined && Number.isFinite(val));
+    const minPrice = finitePrices.length > 0 ? Math.min(...finitePrices) : null;
+    const maxPrice = finitePrices.length > 0 ? Math.max(...finitePrices) : null;
+
+    const rawImageProduct = items.find((x) => Boolean(x.p.raw?.image_url))?.p;
+    const groupImage = rawImageProduct ? rawImageProduct.image : primary.image;
+
+    const distinctLabels = Array.from(new Set(variants.map((v) => v.label).filter(Boolean)));
+    const sizeSummary =
+      distinctLabels.length > 0 && distinctLabels.length <= 6
+        ? distinctLabels.join(', ')
+        : primary.default_size_info;
+
+    const colorsSet = new Set();
+    items.forEach(({ p }) => {
+      (Array.isArray(p.colors) ? p.colors : []).forEach((c) => colorsSet.add(c));
+    });
+    const colors = Array.from(colorsSet);
+
+    const isAvailable = items.some((x) => x.p.is_available !== false);
+
+    const specs = [
+      primary.default_material ? `Material: ${primary.default_material}` : null,
+      sizeSummary ? `Ukuran: ${sizeSummary}` : null,
+      colors.length > 0 ? `Pilihan warna/karakter: ${colors.join(', ')}` : null,
+      !isAvailable ? 'Stok sedang tidak tersedia' : 'Tersedia untuk pemesanan toko',
+      minPrice === null ? 'Harga ditentukan melalui diskusi bersama owner' : null,
+    ].filter(Boolean);
+
+    const cleanVariants = variants.map(({ _source, ...rest }) => rest);
+
+    grouped.push({
+      ...primary,
+      id: primaryVariant.productId,
+      isGrouped: true,
+      title: baseName,
+      price: minPrice,
+      maxPrice,
+      image: groupImage,
+      default_size_info: sizeSummary,
+      colors,
+      is_available: isAvailable,
+      variants: cleanVariants,
+      specs,
+      details: {
+        specs,
+      },
+    });
+  });
+
+  return grouped;
 }
 
 function getInitials(name = 'MP') {

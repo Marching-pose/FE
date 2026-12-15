@@ -19,7 +19,13 @@ export default function ProductDetailModal({
 
   useEffect(() => {
     setLiveProduct(null);
-    if (product?.isCurated) return undefined;
+    if (
+      product?.isCurated ||
+      product?.isGrouped ||
+      (Array.isArray(product?.variants) && product.variants.length > 1)
+    ) {
+      return undefined;
+    }
     const numericId = Number(product?.id);
     if (!Number.isInteger(numericId) || numericId <= 0) return undefined;
 

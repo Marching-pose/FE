@@ -64,9 +64,21 @@ export default function CustomerMarketplace({
   const categoryTabs = useMemo(() => {
     const baseCats =
       Array.isArray(categories) && categories.length > 0 ? categories : CATALOG_CATEGORIES;
+    const activeCats =
+      localizedProducts.length > 0
+        ? baseCats.filter((cat) =>
+            localizedProducts.some(
+              (p) =>
+                p.categorySlug === cat.slug ||
+                (cat.id !== undefined &&
+                  cat.id !== null &&
+                  String(p.categoryId) === String(cat.id))
+            )
+          )
+        : baseCats;
     return [
       { slug: 'all', name: tm.allProducts, shortName: tm.allProducts },
-      ...baseCats.map((cat) => {
+      ...activeCats.map((cat) => {
         const tr = catTranslations[cat.slug];
         return {
           ...cat,
@@ -75,7 +87,7 @@ export default function CustomerMarketplace({
         };
       }),
     ];
-  }, [categories, tm.allProducts, catTranslations]);
+  }, [categories, localizedProducts, tm.allProducts, catTranslations]);
 
   const getCategoryIcon = (slug = '') => {
     if (slug === 'all') return ShoppingBag;
@@ -148,6 +160,15 @@ export default function CustomerMarketplace({
   const activeColors = Array.isArray(activeModalProduct?.colors)
     ? activeModalProduct.colors
     : [];
+  const activeModalImage = activeVariant?.image || activeModalProduct?.image;
+  const activeModalDesc = activeVariant?.desc || activeModalProduct?.desc;
+  const activeModalSpecs =
+    Array.isArray(activeVariant?.specs) && activeVariant.specs.length > 0
+      ? activeVariant.specs
+      : activeModalProduct?.details?.specs || [];
+  const isSelectedVariantUnavailable = activeVariant
+    ? activeVariant.is_available === false
+    : activeModalProduct?.is_available === false;
 
   return (
     <div className="space-y-5">
@@ -338,7 +359,7 @@ export default function CustomerMarketplace({
                 className="block h-full w-full cursor-zoom-in text-left"
               >
                 <img
-                  src={activeModalProduct.image}
+                  src={activeModalImage}
                   alt={activeModalProduct.title}
                   onError={(e) => {
                     e.currentTarget.onerror = null;
@@ -371,7 +392,7 @@ export default function CustomerMarketplace({
                 <h3 id="marketplace-product-title" className="mt-1 text-base font-black text-navy-900">
                   {activeModalProduct.title}
                 </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-500">{activeModalProduct.desc}</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">{activeModalDesc}</p>
                 <div className="mt-3 flex flex-wrap items-baseline gap-2">
                   {activeUnitPrice !== null && activeUnitPrice !== undefined ? (
                     <p className="text-base font-black text-navy-900">
@@ -474,13 +495,13 @@ export default function CustomerMarketplace({
                 </div>
               )}
 
-              {activeModalProduct.details?.specs?.length > 0 && (
+              {activeModalSpecs.length > 0 && (
                 <div>
                   <h4 className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                     {tm.specsTitle}
                   </h4>
                   <ul className="mt-2 space-y-1.5">
-                    {activeModalProduct.details.specs.map((spec) => (
+                    {activeModalSpecs.map((spec) => (
                       <li
                         key={spec}
                         className="flex items-start gap-2 text-[10px] leading-relaxed text-slate-600"
@@ -541,7 +562,7 @@ export default function CustomerMarketplace({
                   </button>
                   <button
                     type="button"
-                    disabled={activeModalProduct.is_available === false}
+                    disabled={isSelectedVariantUnavailable}
                     onClick={() => {
                       addToCart(activeModalProduct, {
                         variant: activeVariant,
@@ -563,7 +584,7 @@ export default function CustomerMarketplace({
 
       <ImageLightbox
         isOpen={isImageZoomOpen && Boolean(activeModalProduct)}
-        src={activeModalProduct?.image}
+        src={activeModalImage}
         alt={activeModalProduct?.title}
         fallbackSrc={
           activeModalProduct

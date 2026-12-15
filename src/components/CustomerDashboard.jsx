@@ -164,12 +164,17 @@ export default function CustomerDashboard({
     navigationItems.findIndex((item) => item.id === activePage)
   );
 
-  const marketplaceProducts = products.length > 0 ? products : PRODUCTS;
+  const marketplaceProducts = Array.isArray(products) ? products : [];
 
   const cartItems = cart
     .map((item) => {
       const baseProduct = marketplaceProducts.find(
-        (product) => String(product.id) === String(item.id)
+        (product) =>
+          String(product.id) === String(item.id) ||
+          (Array.isArray(product.variants) &&
+            product.variants.some(
+              (v) => String(v.productId) === String(item.backendProductId ?? item.id)
+            ))
       );
       if (!baseProduct) return null;
       const effectivePrice =
@@ -181,7 +186,10 @@ export default function CustomerDashboard({
         cartKey: item.cartKey || String(item.id),
         product: {
           ...baseProduct,
+          id: item.backendProductId ?? baseProduct.id,
+          title: item.variantRawTitle || baseProduct.title,
           price: effectivePrice,
+          image: item.variantImage || baseProduct.image,
         },
       };
     })
@@ -189,17 +197,20 @@ export default function CustomerDashboard({
   const cartItemCount = cartItems.reduce((total, item) => total + item.quantity, 0);
 
   const addToCart = (product, options = {}) => {
-    if (product?.is_available === false) {
+    const chosenVariant = options?.variant || null;
+    if (chosenVariant ? chosenVariant.is_available === false : product?.is_available === false) {
       showNotice(tc.notices.unavailable);
       return;
     }
-    const chosenVariant = options?.variant || null;
     const variantLabel = chosenVariant?.label || null;
     const hasVariantPrice = chosenVariant !== null;
     const variantPrice = hasVariantPrice ? chosenVariant.price : product.price;
+    const backendProductId = chosenVariant?.productId ?? product.id;
+    const variantRawTitle = chosenVariant?.rawTitle || null;
+    const variantImage = chosenVariant?.image || null;
     const selectedColor = options?.color || null;
     const addQty = Math.max(1, Number(options?.quantity) || 1);
-    const cartKey = `${product.id}__${variantLabel || ''}__${selectedColor || ''}`;
+    const cartKey = `${backendProductId}__${variantLabel || ''}__${selectedColor || ''}`;
 
     setCart((items) => {
       const existingItem = items.find((item) => (item.cartKey || String(item.id)) === cartKey);
@@ -215,6 +226,9 @@ export default function CustomerDashboard({
         {
           cartKey,
           id: product.id,
+          backendProductId,
+          variantRawTitle,
+          variantImage,
           quantity: addQty,
           variantLabel,
           hasVariantPrice,

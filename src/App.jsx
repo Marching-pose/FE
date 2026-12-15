@@ -23,7 +23,7 @@ import {
   setStoredUser,
   storeApi,
 } from './services/api';
-import { mapBackendProduct, mapBackendStoreInfo } from './utils/mappers';
+import { groupBackendProducts, mapBackendProduct, mapBackendStoreInfo } from './utils/mappers';
 import { useLanguage } from './context/LanguageContext';
 
 export default function App() {
@@ -32,6 +32,7 @@ export default function App() {
   const [selectedProductId, setSelectedProductId] = useState(null);
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
   const [products, setProducts] = useState(PRODUCTS);
+  const [hasLoadedLiveCatalog, setHasLoadedLiveCatalog] = useState(false);
   const [categories, setCategories] = useState(CATALOG_CATEGORIES);
   const [storeInfo, setStoreInfo] = useState(WORKSHOP_INFO);
   const [loginNotice, setLoginNotice] = useState('');
@@ -40,17 +41,28 @@ export default function App() {
   const refreshPublicCatalog = useCallback(async () => {
     const [catRes, prodRes] = await Promise.allSettled([
       catalogApi.getCategories(),
-      catalogApi.getProducts({ limit: 50 }),
+      catalogApi.getProducts({ limit: 100, page: 1 }),
     ]);
     if (catRes.status === 'fulfilled' && Array.isArray(catRes.value?.data) && catRes.value.data.length > 0) {
       setCategories(catRes.value.data);
     }
-    if (
-      prodRes.status === 'fulfilled' &&
-      Array.isArray(prodRes.value?.data) &&
-      prodRes.value.data.length > 0
-    ) {
-      setProducts(prodRes.value.data.map(mapBackendProduct));
+    if (prodRes.status === 'fulfilled' && Array.isArray(prodRes.value?.data)) {
+      let allItems = [...prodRes.value.data];
+      const totalPages = Number(prodRes.value?.meta?.total_pages || 1);
+      if (totalPages > 1) {
+        const pagePromises = [];
+        for (let page = 2; page <= totalPages; page += 1) {
+          pagePromises.push(catalogApi.getProducts({ limit: 100, page }));
+        }
+        const extraRes = await Promise.allSettled(pagePromises);
+        extraRes.forEach((res) => {
+          if (res.status === 'fulfilled' && Array.isArray(res.value?.data)) {
+            allItems = allItems.concat(res.value.data);
+          }
+        });
+      }
+      setProducts(groupBackendProducts(allItems.map(mapBackendProduct)));
+      setHasLoadedLiveCatalog(true);
     }
   }, []);
 
@@ -163,7 +175,11 @@ export default function App() {
     setCurrentUser(null);
   };
 
-  const activeProducts = products.length > 0 ? products : PRODUCTS;
+  const activeProducts = hasLoadedLiveCatalog
+    ? products
+    : products.length > 0
+      ? products
+      : PRODUCTS;
   const activeCategories = categories.length > 0 ? categories : CATALOG_CATEGORIES;
 
   const selectedProduct = activeProducts.find((p) => String(p.id) === String(selectedProductId));
